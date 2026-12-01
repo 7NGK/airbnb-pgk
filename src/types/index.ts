@@ -1,0 +1,295 @@
+export type BookingStatus =
+  | 'lead_iniciado'
+  | 'aguardando_pagamento'
+  | 'em_analise'
+  | 'confirmada'
+  | 'cancelada'
+  | 'concluida';
+
+export type PaymentStatus =
+  | 'pendente'
+  | 'em_analise'
+  | 'pago'
+  | 'recusado'
+  | 'estornado';
+
+export type PaymentMethod = 'pix' | 'uniaopay' | 'cartao' | 'transferencia';
+
+export interface HouseReview {
+  id: string;
+  authorName: string;
+  authorLocation: string;
+  authorAvatarUrl: string;
+  rating: number; // 1 to 5
+  dateText: string; // e.g. "2 meses atrás"
+  tripType?: string; // e.g. "Viajou com crianças", "Viajou em casal"
+  comment: string;
+  createdAt: string;
+}
+
+export interface CategoryRatings {
+  overallRating: number;
+  cleanliness: number;
+  accuracy: number;
+  checkIn: number;
+  communication: number;
+  location: number;
+  value: number;
+  ratingDistribution: {
+    5: number; // percentage e.g. 94
+    4: number; // percentage e.g. 6
+    3: number;
+    2: number;
+    1: number;
+  };
+}
+
+export interface HouseListing {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  specs: {
+    guests: number;
+    bedrooms: number;
+    beds: number;
+    baths: number;
+  };
+  rating: number;
+  reviewsCount: number;
+  isGuestFavorite: boolean;
+  host: {
+    name: string;
+    photoUrl: string;
+    isSuperhost: boolean;
+    experience: string;
+    bio?: string;
+  };
+  highlights: Array<{
+    id: string;
+    icon: 'door' | 'key' | 'sparkles' | 'calendar' | 'shield' | 'clock' | 'map';
+    title: string;
+    description: string;
+  }>;
+  images: string[];
+  pricing: {
+    pricePerNight: number;
+    cleaningFee: number;
+    serviceFeeRate: number;
+    currency: string;
+    minNights: number;
+  };
+  amenities: string[];
+  houseRules: {
+    checkInTime: string;
+    checkOutTime: string;
+    maxGuests: number;
+    petsAllowed: boolean;
+    smokingAllowed: boolean;
+    partiesAllowed: boolean;
+    additionalRules?: string;
+  };
+  location: {
+    address: string;
+    city: string;
+    state: string;
+    country: string;
+    neighborhoodDescription?: string;
+  };
+  checkInSecret: {
+    lockPassword?: string;
+    wifiNetwork?: string;
+    wifiPassword?: string;
+    specialInstructions?: string;
+  };
+  categoryRatings: CategoryRatings;
+  reviews: HouseReview[];
+  securityFingerprint: {
+    hash: string;
+    token: string;
+    algorithm: string;
+    createdAt: string;
+    isEncrypted: boolean;
+  };
+  featured?: boolean;
+  status?: 'published' | 'draft';
+  metrics?: {
+    views: number;
+    bookingClicks: number;
+    leadsCount: number;
+    revenue: number;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReviewerPreset {
+  id: string;
+  categoryLabel: string;
+  authorName: string;
+  authorLocation: string;
+  authorAvatarUrl: string;
+  tripType: string;
+  rating: number;
+  comment: string;
+  dateText: string;
+}
+
+export interface LeadBooking {
+  id: string;
+  houseId: string;
+  houseTitle: string;
+  houseSlug: string;
+  houseCoverImage?: string;
+  status: BookingStatus;
+  paymentStatus: PaymentStatus;
+  lead: {
+    fullName: string;
+    cpf: string;
+    whatsapp: string;
+    email: string;
+    cep?: string;
+    street?: string;
+    number?: string;
+    complement?: string;
+    neighborhood?: string;
+    city?: string;
+    state?: string;
+    specialRequests?: string;
+  };
+  dates: {
+    checkIn: string;
+    checkOut: string;
+    nights: number;
+    guests: number;
+  };
+  pricing: {
+    pricePerNight: number;
+    subtotal: number;
+    cleaningFee: number;
+    serviceFee: number;
+    discount: number;
+    total: number;
+  };
+  payment: {
+    method: PaymentMethod;
+    receiptUrl?: string;
+    receiptUploadedAt?: string;
+    transactionId?: string;
+    installments?: number;
+    cardBrand?: string;
+    cardLastDigits?: string;
+    uniaoPayTransactionId?: string;
+    uniaoPayPixCode?: string;
+    uniaoPayQrBase64?: string;
+  };
+  adminNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UniaoPayConfig {
+  enabled: boolean;
+  apiKey: string;
+  webhookUrl: string;
+  autoApproveOnWebhook: boolean;
+  lastTestedAt?: string;
+  lastStatus?: 'connected' | 'error' | 'pending';
+}
+
+export interface PaymentSettings {
+  uniaoPay: UniaoPayConfig;
+  pix: {
+    enabled: boolean;
+    keyType: 'cpf' | 'cnpj' | 'email' | 'phone' | 'random';
+    pixKey: string;
+    beneficiaryName: string;
+    city: string;
+    qrCodeImageUrl?: string;
+    copyPasteCode?: string;
+    instructions: string;
+  };
+  creditCard: {
+    enabled: boolean;
+    maxInstallments: number;
+    interestFreeInstallments: number;
+    instructions: string;
+  };
+  bankTransfer: {
+    enabled: boolean;
+    bankName: string;
+    agency: string;
+    account: string;
+    accountType: string;
+    beneficiaryName: string;
+    cpfCnpj: string;
+    instructions: string;
+  };
+  requireReceipt: boolean;
+}
+
+export interface TelegramSettings {
+  botToken: string;
+  chatId: string;
+  enabled: boolean;
+  events: {
+    onNewLead: boolean;
+    onBookingRequested: boolean;
+    onReceiptUploaded: boolean;
+    onBookingConfirmed: boolean;
+    onCheckInReminder: boolean;
+  };
+  lastTestedAt?: string;
+  lastStatus?: 'ok' | 'error';
+  lastErrorMessage?: string;
+}
+
+export interface NotificationLog {
+  id: string;
+  timestamp: string;
+  type: string;
+  message: string;
+  status: 'sent' | 'failed' | 'simulated';
+  details?: string;
+}
+
+export interface LiveLeadSession {
+  sessionId: string;
+  houseId: string;
+  houseTitle: string;
+  step: number; // 1 to 4
+  fullName: string;
+  whatsapp: string;
+  email: string;
+  cpf: string;
+  city: string;
+  state: string;
+  checkIn: string;
+  checkOut: string;
+  guests: number;
+  total: number;
+  paymentMethod: PaymentMethod;
+  updatedAt: string;
+}
+
+export interface LeadAccount {
+  id: string;
+  fullName: string;
+  cpf: string;
+  whatsapp: string;
+  email: string;
+  cep?: string;
+  street?: string;
+  number?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+  lastHouseSlug?: string;
+  bookingIds: string[];
+  autoLoginToken: string;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string;
+}

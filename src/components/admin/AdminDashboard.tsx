@@ -1,0 +1,1637 @@
+import React, { useState } from 'react';
+import {
+  LayoutDashboard,
+  Home,
+  Users,
+  CreditCard,
+  Send,
+  Settings,
+  Plus,
+  Eye,
+  Smartphone,
+  ExternalLink,
+  Search,
+  Filter,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  ArrowUpRight,
+  TrendingUp,
+  Copy,
+  Edit,
+  Trash2,
+  Download,
+  UploadCloud,
+  RefreshCw,
+  Sparkles,
+  Sun,
+  Moon,
+  Link2,
+  Shield,
+  Check,
+  Menu,
+  X,
+  ChevronRight,
+  SlidersHorizontal,
+  Lock,
+  Unlock,
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { BookingStatus, HouseListing, LeadBooking } from '../../types';
+import { ASSETS } from '../../utils/assets';
+import {
+  buildHouseLeadPath,
+  decryptVaultValue,
+  encryptVaultValue,
+} from '../../utils/security';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { CustomSelect } from '../ui/CustomSelect';
+import { HouseEditorModal } from './HouseEditorModal';
+import { LeadEditorModal } from './LeadEditorModal';
+import { PaymentsPanel } from './PaymentsPanel';
+import { TelegramPanel } from './TelegramPanel';
+
+export const AdminDashboard: React.FC = () => {
+  const {
+    houses,
+    leads,
+    liveLeadSessions,
+    leadAccounts,
+    cloudSyncStatus,
+    paymentSettings,
+    telegramSettings,
+    lastSyncedAt,
+    selectedHouseId,
+    setSelectedHouseId,
+    activeTab,
+    setActiveTab,
+    setActiveView,
+    duplicateHouse,
+    deleteHouse,
+    approveBooking,
+    exportDatabase,
+    importDatabase,
+    resetToInitialData,
+    clearAllLeadsAndMetrics,
+    theme,
+    toggleTheme,
+    updateHouseStatus,
+  } = useApp();
+
+  // Modals & Drawers
+  const [editingHouse, setEditingHouse] = useState<HouseListing | null | 'new'>(null);
+  const [editingLead, setEditingLead] = useState<LeadBooking | null>(null);
+  const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel?: string;
+    variant?: 'danger' | 'warning' | 'brand';
+    onConfirm: () => void;
+  } | null>(null);
+
+  // Admin Shield / Encrypted PIN Lock
+  const [adminPin, setAdminPin] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem('hostsmart_admin_pin_v1');
+      return decryptVaultValue<string>(raw, '');
+    } catch {
+      return '';
+    }
+  });
+  const [isAdminLocked, setIsAdminLocked] = useState<boolean>(() => {
+    try {
+      const savedPin = decryptVaultValue<string>(localStorage.getItem('hostsmart_admin_pin_v1'), '');
+      const unlocked = sessionStorage.getItem('hostsmart_admin_unlocked_v1') === 'true';
+      return Boolean(savedPin) && !unlocked;
+    } catch {
+      return false;
+    }
+  });
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [newPinDraft, setNewPinDraft] = useState('');
+
+  // Filters & Search
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('todos');
+  const [houseStatusFilter, setHouseStatusFilter] = useState<'todos' | 'published' | 'draft'>('todos');
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const copyLeadLink = (house: HouseListing) => {
+    const url = `${window.location.origin}${buildHouseLeadPath(house)}`;
+    navigator.clipboard?.writeText(url);
+    setCopiedLinkId(house.id);
+    showToast(`Link único e criptografado de "${house.title}" copiado!`);
+    setTimeout(() => setCopiedLinkId(null), 2500);
+  };
+
+  // 100% Real metrics calculated purely from state
+  const totalRevenue = leads
+    .filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago')
+    .reduce((acc, curr) => acc + curr.pricing.total, 0);
+
+  const confirmedCount = leads.filter((l) => l.status === 'confirmada').length;
+  const pendingPaymentCount = leads.filter((l) => l.status === 'aguardando_pagamento' || l.status === 'lead_iniciado').length;
+  const inReviewCount = leads.filter((l) => l.status === 'em_analise' || l.paymentStatus === 'em_analise').length;
+  const activeHousesCount = houses.filter((h) => (h.status || 'published') === 'published').length;
+
+  // Filtered Leads
+  const filteredLeads = leads.filter((lead) => {
+    const matchesSearch =
+      lead.lead.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      lead.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      lead.lead.whatsapp.includes(searchQuery) ||
+      lead.houseTitle.toLowerCase().includes(searchQuery.toLowerCase());
+
+    if (!matchesSearch) return false;
+
+    if (statusFilter === 'todos') return true;
+    if (statusFilter === 'confirmada') return lead.status === 'confirmada';
+    if (statusFilter === 'em_analise') return lead.status === 'em_analise' || lead.paymentStatus === 'em_analise';
+    if (statusFilter === 'aguardando_pagamento') return lead.status === 'aguardando_pagamento' || lead.status === 'lead_iniciado';
+    return true;
+  });
+
+  // Filtered Houses
+  const filteredHouses = houses.filter((h) => {
+    if (houseStatusFilter === 'todos') return true;
+    if (houseStatusFilter === 'published') return (h.status || 'published') === 'published';
+    if (houseStatusFilter === 'draft') return h.status === 'draft';
+    return true;
+  });
+
+  const handleQuickPreview = (houseId: string) => {
+    setSelectedHouseId(houseId);
+    setActiveView('device_preview');
+  };
+
+  const handleOpenPublic = (houseId: string) => {
+    setSelectedHouseId(houseId);
+    setActiveView('public_view');
+  };
+
+  // Active house selected
+  const activeHouse = houses.find((h) => h.id === selectedHouseId) || houses[0];
+
+  const navItems: Array<{
+    id: 'overview' | 'houses' | 'leads' | 'payments' | 'telegram' | 'settings';
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+    hasAlert?: boolean;
+  }> = [
+    { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
+    { id: 'houses', label: 'Minhas Casas', icon: Home, badge: houses.length },
+    { id: 'leads', label: 'Leads & Reservas', icon: Users, badge: leads.length, hasAlert: inReviewCount > 0 },
+    { id: 'payments', label: 'Formas de Pagamento', icon: CreditCard },
+    { id: 'telegram', label: 'Bot Telegram', icon: Send },
+    { id: 'settings', label: 'Sincronização & Backup', icon: Settings },
+  ];
+
+  const isDark = theme === 'dark';
+
+  return (
+    <div
+      className={`min-h-screen flex antialiased transition-colors duration-200 ${
+        isDark ? 'bg-[#0b0f19] text-slate-100' : 'bg-slate-50 text-slate-800'
+      }`}
+    >
+      {/* =========================================================================
+          1. BARRA LATERAL (SIDEBAR DE NAVEGAÇÃO MODERNA DO SISTEMA)
+      ========================================================================= */}
+      
+      {/* Mobile Backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-xs"
+        />
+      )}
+
+      {/* Sidebar Container */}
+      <aside
+        className={`fixed md:sticky top-0 h-screen w-64 z-50 flex flex-col justify-between shrink-0 transition-transform duration-200 border-r ${
+          mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        } ${
+          isDark
+            ? 'bg-[#0f172a] border-slate-800 text-slate-200'
+            : 'bg-white border-slate-200/90 text-slate-700'
+        }`}
+      >
+        {/* Top Header & Brand */}
+        <div className="p-4 sm:p-5 flex flex-col gap-4 border-b border-slate-200/60 dark:border-slate-800">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#E61E4D] to-[#FF5A5F] flex items-center justify-center font-extrabold text-white text-xl shadow-md shadow-red-500/20 shrink-0">
+                H
+              </div>
+              <div>
+                <span className="text-base font-extrabold tracking-tight block leading-tight text-slate-900 dark:text-white">
+                  HostSmart
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                  Gestão de Locações
+                </span>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setMobileSidebarOpen(false)}
+              className="p-1 rounded-lg md:hidden text-slate-400 hover:text-slate-600"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Quick House Selector */}
+          <div className="pt-1">
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+              Imóvel Ativo
+            </label>
+            <CustomSelect
+              size="sm"
+              value={selectedHouseId}
+              onChange={(val) => setSelectedHouseId(val)}
+              options={houses.map((h) => ({
+                value: h.id,
+                label: h.title,
+                subtitle: `${h.location.city} · R$ ${h.pricing.pricePerNight.toLocaleString('pt-BR')}/noite`,
+              }))}
+            />
+          </div>
+        </div>
+
+        {/* Navigation Menu Links */}
+        <div className="p-3 flex-1 overflow-y-auto space-y-1">
+          <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Navegação Principal
+          </div>
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileSidebarOpen(false);
+                }}
+                className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                  isActive
+                    ? isDark
+                      ? 'bg-[#E61E4D]/15 text-pink-400 border border-[#E61E4D]/30 shadow-xs'
+                      : 'bg-pink-50 text-[#E61E4D] border border-pink-200/60 shadow-xs'
+                    : isDark
+                    ? 'hover:bg-slate-800/70 text-slate-300 hover:text-white'
+                    : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Icon className={`w-4 h-4 ${isActive ? 'text-[#E61E4D]' : 'text-slate-400'}`} />
+                  <span>{item.label}</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {item.hasAlert && (
+                    <span className="w-2 h-2 rounded-full bg-[#E61E4D] animate-ping" />
+                  )}
+                  {item.badge !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+                        isActive
+                          ? 'bg-[#E61E4D] text-white'
+                          : isDark
+                          ? 'bg-slate-800 text-slate-400'
+                          : 'bg-slate-200/70 text-slate-600'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+
+          <div className="pt-4 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Ações Rápidas
+          </div>
+
+          {/* Quick Action: Criar Nova Casa */}
+          <button
+            onClick={() => setEditingHouse('new')}
+            className="w-full py-2.5 px-3 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 active:scale-98 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Criar Novo Anúncio</span>
+          </button>
+
+          {/* Quick Action: Ver Mockup iPhone */}
+          <button
+            onClick={() => handleQuickPreview(activeHouse.id)}
+            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${
+              isDark
+                ? 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 text-slate-200'
+                : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+            }`}
+          >
+            <Smartphone className="w-3.5 h-3.5 text-[#FF5A5F]" />
+            <span>Preview no iPhone</span>
+          </button>
+
+          {/* Quick Action: Ver como Lead */}
+          <button
+            onClick={() => handleOpenPublic(activeHouse.id)}
+            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${
+              isDark
+                ? 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 text-slate-200'
+                : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+            }`}
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
+            <span>Página do Lead</span>
+          </button>
+        </div>
+
+        {/* Sidebar Footer: Real-time Sync & Theme Switch */}
+        <div className="p-4 border-t border-slate-200/60 dark:border-slate-800 space-y-3">
+          {/* Real-time sync badge */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                  {cloudSyncStatus === 'cloud_kv'
+                    ? 'Nuvem Vercel KV Ativa'
+                    : cloudSyncStatus === 'cloud_memory'
+                    ? 'Nuvem Vercel Ativa'
+                    : 'Sincronização 100% Ativa'}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono text-slate-400">
+                {new Date(lastSyncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            </div>
+          </div>
+
+          {/* Black vs White Mode Toggle */}
+          <div className="pt-1">
+            <div className={`p-1 rounded-xl flex items-center gap-1 border ${
+              isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'
+            }`}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (theme === 'dark') toggleTheme();
+                }}
+                className={`flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  !isDark
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Sun className="w-3 h-3 text-amber-500" />
+                <span>White</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (theme === 'light') toggleTheme();
+                }}
+                className={`flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  isDark
+                    ? 'bg-slate-800 text-white shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <Moon className="w-3 h-3 text-sky-400" />
+                <span>Black</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* =========================================================================
+          2. MAIN CONTENT VIEWPORT
+      ========================================================================= */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+        {/* Top Header Bar */}
+        <header
+          className={`h-16 px-4 sm:px-6 border-b flex items-center justify-between sticky top-0 z-30 transition-colors backdrop-blur-md ${
+            isDark
+              ? 'bg-[#0f172a]/95 border-slate-800 text-white'
+              : 'bg-white/95 border-slate-200/90 text-slate-900'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileSidebarOpen(true)}
+              className="p-2 rounded-xl md:hidden text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div>
+              <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                <span>HostSmart</span>
+                <ChevronRight className="w-3 h-3" />
+                <span className="text-slate-600 dark:text-slate-300 font-semibold capitalize">
+                  {activeTab === 'overview' && 'Visão Geral'}
+                  {activeTab === 'houses' && 'Casas & Anúncios'}
+                  {activeTab === 'leads' && 'Leads & Reservas'}
+                  {activeTab === 'payments' && 'Formas de Pagamento'}
+                  {activeTab === 'telegram' && 'Bot Telegram'}
+                  {activeTab === 'settings' && 'Configurações'}
+                </span>
+              </div>
+              <h1 className="text-base sm:text-lg font-bold leading-tight">
+                {activeTab === 'overview' && 'Painel de Controle'}
+                {activeTab === 'houses' && 'Gerenciamento de Imóveis'}
+                {activeTab === 'leads' && 'Pipeline de Reservas & Leads'}
+                {activeTab === 'payments' && 'Configuração de Recebimento'}
+                {activeTab === 'telegram' && 'Notificações Telegram em Tempo Real'}
+                {activeTab === 'settings' && 'Backup & Sincronização Local'}
+              </h1>
+            </div>
+          </div>
+
+          {/* Quick Header Actions */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => copyLeadLink(activeHouse)}
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                isDark
+                  ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+              }`}
+              title="Copiar link do imóvel ativo"
+            >
+              <Link2 className="w-3.5 h-3.5 text-[#E61E4D]" />
+              <span>Copiar Link do Lead</span>
+            </button>
+
+            <button
+              onClick={() => handleQuickPreview(activeHouse.id)}
+              className="px-3 py-1.5 bg-[#E61E4D] hover:bg-[#D70466] active:scale-95 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Mockup iPhone</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Main Content Body */}
+        <main className="p-4 sm:p-6 lg:p-8 flex-1 overflow-y-auto space-y-6">
+          {/* =========================================================================
+              TAB 1: VISÃO GERAL
+          ========================================================================= */}
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              {/* Alert: Comprovantes pendentes */}
+              {inReviewCount > 0 && (
+                <div className="p-4 bg-amber-500/10 border border-amber-300 rounded-2xl flex items-center justify-between gap-3 text-amber-950 dark:text-amber-300">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                      <Clock className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <strong className="block text-sm font-bold">
+                        {inReviewCount} comprovante{inReviewCount > 1 ? 's' : ''} aguardando conferência!
+                      </strong>
+                      <span className="text-xs text-amber-800 dark:text-amber-400">
+                        O cliente realizou o pagamento e anexou o comprovante. Confira para liberar o voucher e a fechadura.
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setActiveTab('leads');
+                      setStatusFilter('em_analise');
+                    }}
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                  >
+                    Conferir Agora
+                  </button>
+                </div>
+              )}
+
+              {/* 4 KPI Cards Strip (100% Real Synchronized Figures) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* 1. Faturamento Confirmado */}
+                <div
+                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${
+                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                    Faturamento Confirmado
+                  </span>
+                  <div className="text-2xl font-extrabold mt-1 font-mono text-emerald-500 tabular-nums">
+                    R$ {totalRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px] text-emerald-600 mt-1 font-medium">
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    <span>Em reservas pagas</span>
+                  </div>
+                </div>
+
+                {/* 2. Reservas Confirmadas */}
+                <div
+                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${
+                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                    Reservas Confirmadas
+                  </span>
+                  <div className="text-2xl font-extrabold mt-1 font-mono text-slate-900 dark:text-white tabular-nums">
+                    {confirmedCount}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 font-medium">
+                    Com voucher e fechadura liberada
+                  </div>
+                </div>
+
+                {/* 3. Leads em Andamento */}
+                <div
+                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${
+                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                    Leads em Andamento
+                  </span>
+                  <div className="text-2xl font-extrabold mt-1 font-mono text-amber-500 tabular-nums">
+                    {inReviewCount + pendingPaymentCount}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 font-medium">
+                    {inReviewCount} em análise · {pendingPaymentCount} aguardando
+                  </div>
+                </div>
+
+                {/* 4. Casas Cadastradas */}
+                <div
+                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${
+                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                    Casas Cadastradas
+                  </span>
+                  <div className="text-2xl font-extrabold mt-1 font-mono text-slate-900 dark:text-white tabular-nums">
+                    {houses.length}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 font-medium">
+                    {activeHousesCount} ativas · {houses.length - activeHousesCount} rascunhos
+                  </div>
+                </div>
+              </div>
+
+              {/* Inteligência HostSmart: Insights & Ações Rápidas */}
+              <div
+                className={`p-4 sm:p-5 rounded-2xl border shadow-xs transition-colors ${
+                  isDark
+                    ? 'bg-gradient-to-r from-[#131c2e] via-[#172036] to-[#131c2e] border-slate-800'
+                    : 'bg-gradient-to-r from-white via-pink-50/30 to-white border-slate-200'
+                }`}
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#E61E4D] to-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                          Inteligência Operacional HostSmart
+                        </h3>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">
+                          Tempo Real
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Ticket médio:{' '}
+                        <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                          R$ {(confirmedCount > 0 ? Math.round(totalRevenue / confirmedCount) : 0).toLocaleString('pt-BR')}
+                        </strong>{' '}
+                        · Taxa de conversão:{' '}
+                        <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                          {(() => {
+                            const totalViews = houses.reduce((acc, h) => acc + (h.metrics?.views || 0), 0);
+                            if (totalViews === 0) return '—';
+                            return `${Math.min(100, Math.round((leads.length / totalViews) * 100))}%`;
+                          })()}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(!telegramSettings.enabled || !telegramSettings.botToken) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('telegram')}
+                        className="px-3 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 text-[11px] font-bold border border-sky-500/20 transition-colors cursor-pointer"
+                      >
+                        Conectar Bot Telegram →
+                      </button>
+                    )}
+                    {!paymentSettings.uniaoPay?.apiKey && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('payments')}
+                        className="px-3 py-1.5 rounded-xl bg-pink-500/10 hover:bg-pink-500/20 text-[#E61E4D] text-[11px] font-bold border border-pink-500/20 transition-colors cursor-pointer"
+                      >
+                        Configurar Chave União 7 Pay →
+                      </button>
+                    )}
+                    {inReviewCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pendingLead = leads.find((l) => l.status === 'em_analise' || l.paymentStatus === 'em_analise');
+                          if (pendingLead) {
+                            approveBooking(pendingLead.id).then((res) => showToast(res.message));
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors cursor-pointer shadow-xs"
+                      >
+                        Aprovar Próximo Comprovante ({inReviewCount})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Leads em Tempo Real (Preenchimento ao Vivo) */}
+              {liveLeadSessions.length > 0 && (
+                <div
+                  className={`p-5 rounded-2xl border shadow-xs space-y-3 transition-colors ${
+                    isDark
+                      ? 'bg-[#131c2e] border-emerald-500/30'
+                      : 'bg-white border-emerald-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Preenchimentos ao Vivo ({liveLeadSessions.length})
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-semibold text-emerald-500">
+                      Sincronizado em Tempo Real
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {liveLeadSessions.map((session) => (
+                      <div
+                        key={session.sessionId}
+                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                          isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-slate-900 dark:text-white truncate">
+                            {session.fullName || 'Lead preenchendo dados...'}
+                          </strong>
+                          <span className="px-2 py-0.5 rounded-full bg-[#E61E4D]/15 text-[#E61E4D] font-bold text-[10px] shrink-0">
+                            Etapa {session.step}/4
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {session.houseTitle} · {session.checkIn} → {session.checkOut}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] pt-1">
+                          <span className="font-mono text-slate-600 dark:text-slate-300 truncate">
+                            {session.whatsapp || session.email || (session.city ? `${session.city}/${session.state}` : 'Aguardando contato')}
+                          </span>
+                          <strong className="font-mono text-emerald-500 shrink-0">
+                            R$ {session.total.toLocaleString('pt-BR')}
+                          </strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Featured House Highlight Box */}
+              <div
+                className={`p-5 rounded-2xl border shadow-xs flex flex-col md:flex-row items-center justify-between gap-5 transition-colors ${
+                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex items-center gap-4 w-full md:w-auto">
+                  <img
+                    src={activeHouse.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                    alt={activeHouse.title}
+                    className="w-20 h-20 rounded-xl object-cover ring-1 ring-slate-200 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-[#E61E4D] uppercase">Imóvel Selecionado</span>
+                      <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded font-mono truncate max-w-[150px]">
+                        /{activeHouse.slug}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                      {activeHouse.title}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {activeHouse.subtitle} · R$ {activeHouse.pricing.pricePerNight} / noite
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 w-full md:w-auto">
+                  <button
+                    onClick={() => handleQuickPreview(activeHouse.id)}
+                    className="flex-1 md:flex-none px-4 py-2.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Smartphone className="w-4 h-4 text-[#FF5A5F]" />
+                    <span>Ver Mockup iPhone</span>
+                  </button>
+
+                  <button
+                    onClick={() => setEditingHouse(activeHouse)}
+                    className={`px-4 py-2.5 border rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      isDark
+                        ? 'border-slate-700 hover:bg-slate-800 text-slate-200'
+                        : 'border-slate-300 hover:bg-slate-50 text-slate-800'
+                    }`}
+                  >
+                    <Edit className="w-4 h-4" />
+                    <span>Editar Anúncio</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Recent Leads Table */}
+              <div
+                className={`p-5 rounded-2xl border shadow-xs space-y-4 transition-colors ${
+                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Últimos Leads & Reservas Registradas
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Sincronização em tempo real de contatos, comprovantes e valores
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('leads')}
+                    className="text-xs font-bold text-[#E61E4D] hover:underline cursor-pointer"
+                  >
+                    Ver Todos ({leads.length})
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead
+                      className={`uppercase font-semibold text-[11px] border-b ${
+                        isDark ? 'bg-slate-800/50 text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-100'
+                      }`}
+                    >
+                      <tr>
+                        <th className="py-2.5 px-3">Código</th>
+                        <th className="py-2.5 px-3">Hóspede</th>
+                        <th className="py-2.5 px-3">Casa</th>
+                        <th className="py-2.5 px-3">Período</th>
+                        <th className="py-2.5 px-3">Total</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 px-3 text-right">Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {leads.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-slate-400">
+                            Nenhum lead ou reserva registrada ainda. Todas as métricas no painel refletem 100% dados reais gerados pelos clientes.
+                          </td>
+                        </tr>
+                      ) : (
+                        leads.slice(0, 5).map((item) => (
+                        <tr
+                          key={item.id}
+                          className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
+                        >
+                          <td className="py-3 px-3 font-mono font-bold text-slate-900 dark:text-white">
+                            #{item.id}
+                          </td>
+                          <td className="py-3 px-3">
+                            <strong className="text-slate-900 dark:text-white block font-semibold">
+                              {item.lead.fullName}
+                            </strong>
+                            <span className="text-[11px] text-slate-500">{item.lead.whatsapp}</span>
+                          </td>
+                          <td className="py-3 px-3 truncate max-w-[160px] text-slate-700 dark:text-slate-300">
+                            {item.houseTitle}
+                          </td>
+                          <td className="py-3 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                            {item.dates.checkIn} a {item.dates.checkOut} ({item.dates.nights} noites)
+                          </td>
+                          <td className="py-3 px-3 font-bold font-mono text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
+                            R$ {item.pricing.total.toLocaleString('pt-BR')}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                item.status === 'confirmada'
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+                                  : item.status === 'em_analise'
+                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300'
+                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                              }`}
+                            >
+                              {item.status === 'confirmada'
+                                ? 'Confirmada'
+                                : item.status === 'em_analise'
+                                ? 'Em Análise'
+                                : 'Aguardando Pagamento'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => setEditingLead(item)}
+                              className="px-2.5 py-1 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              Gerenciar
+                            </button>
+                          </td>
+                        </tr>
+                      )))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================================
+              TAB 2: MINHAS CASAS (HOUSE CARDS MODERNOS COM MÉTRICAS REAIS)
+          ========================================================================= */}
+          {activeTab === 'houses' && (
+            <div className="space-y-6">
+              {/* Header and Filter */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Anúncios Publicados & Rascunhos
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Cada casa possui link único criptografado, métricas exclusivas e sincronização imediata
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {/* Segmented Filter: Todos, Publicadas, Rascunhos */}
+                  <div
+                    className={`p-1 rounded-xl flex items-center border ${
+                      isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'
+                    }`}
+                  >
+                    {(['todos', 'published', 'draft'] as const).map((filterType) => (
+                      <button
+                        key={filterType}
+                        onClick={() => setHouseStatusFilter(filterType)}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer ${
+                          houseStatusFilter === filterType
+                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
+                            : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {filterType === 'todos' ? 'Todas' : filterType === 'published' ? 'Publicadas' : 'Rascunhos'}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={() => setEditingHouse('new')}
+                    className="px-4 py-2 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Nova Casa</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Grid of House Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                {filteredHouses.map((house) => {
+                  const houseLeads = leads.filter((l) => l.houseId === house.id);
+                  const houseRevenue = houseLeads
+                    .filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago')
+                    .reduce((sum, l) => sum + l.pricing.total, 0);
+                  const isPublished = (house.status || 'published') === 'published';
+                  const isCopied = copiedLinkId === house.id;
+
+                  return (
+                    <div
+                      key={house.id}
+                      className={`rounded-3xl border shadow-sm overflow-hidden flex flex-col justify-between transition-all duration-200 hover:shadow-md ${
+                        isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      {/* Top Image Area */}
+                      <div className="relative aspect-[16/10] bg-slate-900 overflow-hidden">
+                        <img
+                          src={house.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                          alt={house.title}
+                          className="w-full h-full object-cover"
+                        />
+
+                        {/* Top Badges */}
+                        <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            {/* Publish Status Toggle */}
+                            <button
+                              type="button"
+                              onClick={() => updateHouseStatus(house.id, isPublished ? 'draft' : 'published')}
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-md shadow-xs flex items-center gap-1 transition-all cursor-pointer ${
+                                isPublished
+                                  ? 'bg-emerald-600/90 text-white hover:bg-emerald-700'
+                                  : 'bg-amber-500/90 text-white hover:bg-amber-600'
+                              }`}
+                              title="Clique para alternar status Publicada / Rascunho"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                              <span>{isPublished ? 'Publicada' : 'Rascunho'}</span>
+                            </button>
+
+                            {house.isGuestFavorite && (
+                              <span className="bg-white/95 backdrop-blur-xs text-slate-900 text-[10px] font-bold px-2 py-1 rounded-full shadow-xs">
+                                Preferido
+                              </span>
+                            )}
+                          </div>
+
+                          <span className="bg-black/70 backdrop-blur-xs text-white text-[11px] px-2 py-0.5 rounded-md font-mono">
+                            {house.images.length} fotos
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Card Body */}
+                      <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                        <div>
+                          <div className="flex items-center justify-between text-xs mb-1.5">
+                            <span className="font-bold text-[#E61E4D]">
+                              ★ {house.rating} <span className="text-slate-400">({house.reviews?.length || house.reviewsCount} avaliações)</span>
+                            </span>
+                            <span className="text-slate-400">
+                              {house.specs.guests} hóspedes · {house.specs.bedrooms} qtos
+                            </span>
+                          </div>
+
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white line-clamp-1">
+                            {house.title}
+                          </h3>
+                          <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">
+                            {house.subtitle}
+                          </p>
+
+                          {/* Live Metrics Grid */}
+                          <div
+                            className={`mt-4 p-2.5 rounded-2xl grid grid-cols-3 gap-2 text-center border ${
+                              isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-100'
+                            }`}
+                          >
+                            <div>
+                              <span className="text-[10px] text-slate-400 block font-semibold">Views</span>
+                              <strong className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                                {house.metrics?.views || 0}
+                              </strong>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-slate-400 block font-semibold">Leads</span>
+                              <strong className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                                {houseLeads.length}
+                              </strong>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-slate-400 block font-semibold">Faturamento</span>
+                              <strong className="text-xs font-mono font-bold text-emerald-500 tabular-nums truncate block">
+                                R${houseRevenue.toLocaleString('pt-BR')}
+                              </strong>
+                            </div>
+                          </div>
+
+                          {/* Link do Lead com 1-Click Copy */}
+                          <div
+                            className={`mt-3 p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                              isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Link2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                              <span className="text-[11px] font-mono text-slate-400 truncate">
+                                {buildHouseLeadPath(house)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copyLeadLink(house)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 transition-all cursor-pointer ${
+                                isCopied
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-[#E61E4D] hover:bg-[#D70466] text-white shadow-xs'
+                              }`}
+                            >
+                              {isCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                              <span>{isCopied ? 'Copiado!' : 'Copiar'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleQuickPreview(house.id)}
+                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-[#E61E4D] transition-colors cursor-pointer"
+                              title="Ver no Mockup iPhone"
+                            >
+                              <Smartphone className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleOpenPublic(house.id)}
+                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-sky-400 transition-colors cursor-pointer"
+                              title="Abrir página pública"
+                            >
+                              <ExternalLink className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => duplicateHouse(house.id)}
+                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-amber-400 transition-colors cursor-pointer"
+                              title="Duplicar casa"
+                            >
+                              <Copy className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setConfirmState({
+                                  title: 'Excluir Imóvel',
+                                  description: `Deseja excluir permanentemente a casa "${house.title}"? Esta ação não pode ser desfeita.`,
+                                  confirmLabel: 'Excluir Casa',
+                                  variant: 'danger',
+                                  onConfirm: () => {
+                                    deleteHouse(house.id);
+                                    setConfirmState(null);
+                                    showToast(`Casa "${house.title}" excluída.`);
+                                  },
+                                });
+                              }}
+                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-red-500 transition-colors cursor-pointer"
+                              title="Excluir casa"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <button
+                            onClick={() => setEditingHouse(house)}
+                            className="px-3.5 py-1.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================================
+              TAB 3: LEADS & RESERVAS (PIPELINE E GESTÃO DE ETAPAS)
+          ========================================================================= */}
+          {activeTab === 'leads' && (
+            <div className="space-y-6">
+              {/* Header and Search */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Leads, Comprovantes & Vouchers
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Acompanhe em tempo real os clientes que clicaram em reservar e enviaram comprovantes
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Buscar por nome, WhatsApp ou #RES..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className={`pl-9 pr-3 py-2 rounded-xl text-xs font-medium w-64 outline-none border transition-colors ${
+                        isDark
+                          ? 'bg-[#131c2e] border-slate-800 text-slate-200 focus:border-[#E61E4D]'
+                          : 'bg-white border-slate-200 text-slate-800 focus:border-[#E61E4D]'
+                      }`}
+                    />
+                  </div>
+
+                  {/* Status Filter */}
+                  <CustomSelect
+                    size="sm"
+                    className="w-56"
+                    value={statusFilter}
+                    onChange={(val) => setStatusFilter(val)}
+                    options={[
+                      { value: 'todos', label: 'Todos os Status' },
+                      { value: 'confirmada', label: 'Confirmadas (Pagas)' },
+                      { value: 'em_analise', label: 'Em Análise (Comprovante)' },
+                      { value: 'aguardando_pagamento', label: 'Aguardando Pagamento' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {/* Recognized Lead Accounts (Auto-Login & Cloud Synced) */}
+              {leadAccounts.length > 0 && (
+                <div
+                  className={`p-5 rounded-2xl border shadow-xs space-y-3 transition-colors ${
+                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-emerald-500" />
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Contas de Leads Reconhecidas ({leadAccounts.length})
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-semibold text-emerald-500">
+                      Auto-Login Sincronizado
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {leadAccounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                          isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-slate-900 dark:text-white truncate">{acc.fullName}</strong>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-bold text-[10px] shrink-0">
+                            {acc.bookingIds.length} reserva(s)
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                          {acc.whatsapp} · CPF {acc.cpf}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {acc.email} {acc.city ? `· ${acc.city}/${acc.state}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Table of Leads */}
+              <div
+                className={`rounded-2xl border shadow-xs overflow-hidden transition-colors ${
+                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead
+                      className={`uppercase font-semibold text-[11px] border-b ${
+                        isDark ? 'bg-slate-800/50 text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-100'
+                      }`}
+                    >
+                      <tr>
+                        <th className="py-3 px-4">Código</th>
+                        <th className="py-3 px-4">Hóspede</th>
+                        <th className="py-3 px-4">Imóvel</th>
+                        <th className="py-3 px-4">Período</th>
+                        <th className="py-3 px-4">Valor Total</th>
+                        <th className="py-3 px-4">Comprovante</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {filteredLeads.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-8 text-center text-slate-400">
+                            Nenhum lead encontrado para os critérios pesquisados.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredLeads.map((item) => (
+                          <tr
+                            key={item.id}
+                            className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
+                          >
+                            <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white">
+                              #{item.id}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <strong className="text-slate-900 dark:text-white block font-bold text-xs">
+                                {item.lead.fullName}
+                              </strong>
+                              <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                                <span>{item.lead.whatsapp}</span>
+                                <span>·</span>
+                                <span className="truncate max-w-[140px]">{item.lead.email}</span>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="font-semibold text-slate-800 dark:text-slate-200 block truncate max-w-[180px]">
+                                {item.houseTitle}
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {item.dates.guests} pessoas
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 whitespace-nowrap text-slate-700 dark:text-slate-300">
+                              <div>{item.dates.checkIn} a {item.dates.checkOut}</div>
+                              <span className="text-[11px] text-slate-400 font-medium">{item.dates.nights} noites</span>
+                            </td>
+                            <td className="py-3.5 px-4 font-bold font-mono text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
+                              R$ {item.pricing.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </td>
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              {item.payment.receiptUrl ? (
+                                <button
+                                  onClick={() => setEditingLead(item)}
+                                  className="flex items-center gap-1.5 text-xs text-sky-500 font-bold hover:underline cursor-pointer"
+                                >
+                                  <img
+                                    src={item.payment.receiptUrl}
+                                    alt="Comprovante"
+                                    className="w-7 h-7 rounded object-cover border border-slate-200"
+                                  />
+                                  <span>Ver Foto</span>
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">Não enviado</span>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <span
+                                className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${
+                                  item.status === 'confirmada'
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+                                    : item.status === 'em_analise'
+                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300'
+                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                                }`}
+                              >
+                                {item.status === 'confirmada'
+                                  ? 'Confirmada'
+                                  : item.status === 'em_analise'
+                                  ? 'Em Análise'
+                                  : 'Aguardando'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {item.status !== 'confirmada' && (
+                                  <button
+                                    onClick={() => approveBooking(item.id)}
+                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+                                    title="Aprovar e liberar código da porta"
+                                  >
+                                    Aprovar
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => setEditingLead(item)}
+                                  className="px-3 py-1 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                                >
+                                  Gerenciar
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================================
+              TAB 4: FORMAS DE PAGAMENTO
+          ========================================================================= */}
+          {activeTab === 'payments' && <PaymentsPanel />}
+
+          {/* =========================================================================
+              TAB 5: BOT TELEGRAM
+          ========================================================================= */}
+          {activeTab === 'telegram' && <TelegramPanel />}
+
+          {/* =========================================================================
+              TAB 6: CONFIGURAÇÕES & BACKUP
+          ========================================================================= */}
+          {activeTab === 'settings' && (
+            <div className="max-w-2xl mx-auto space-y-6">
+              <div
+                className={`p-6 rounded-2xl border shadow-xs space-y-4 ${
+                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                }`}
+              >
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  Exportar & Importar Dados
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Faça backup de todos os seus anúncios, fotos, leads e configurações em formato JSON.
+                </p>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      const json = exportDatabase();
+                      const blob = new Blob([json], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `hostsmart-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                      a.click();
+                      showToast('Backup baixado com sucesso!');
+                    }}
+                    className="flex-1 py-2.5 px-4 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Baixar Backup Completo (JSON)</span>
+                  </button>
+
+                  <label
+                    className={`flex-1 py-2.5 px-4 border rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                      isDark
+                        ? 'border-slate-700 hover:bg-slate-800 text-slate-200'
+                        : 'border-slate-300 hover:bg-slate-50 text-slate-800'
+                    }`}
+                  >
+                    <UploadCloud className="w-4 h-4 text-slate-500" />
+                    <span>Restaurar Backup</span>
+                    <input
+                      type="file"
+                      accept=".json"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                          const content = event.target?.result as string;
+                          if (content && importDatabase(content)) {
+                            showToast('Banco de dados restaurado com sucesso!');
+                          } else {
+                            showToast('Arquivo JSON inválido. Verifique o arquivo selecionado.');
+                          }
+                        };
+                        reader.readAsText(file);
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Zerar Métricas & Leads para 100% Real */}
+              <div className="p-6 bg-slate-900 text-white rounded-2xl border border-slate-800 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-emerald-400" />
+                  <h3 className="text-sm font-bold">Zerar Leads e Iniciar Métricas 100% Reais</h3>
+                </div>
+                <p className="text-xs text-slate-300">
+                  Esta ação remove quaisquer leads de teste anteriores e zera os contadores de visualizações, faturamento e reservas (R$ 0,00 e 0 leads). Os dados passarão a contabilizar estritamente os acessos e reservas reais que entrarem no seu site.
+                </p>
+                <button
+                  onClick={() => {
+                    clearAllLeadsAndMetrics();
+                    showToast('Métricas e leads zerados! O painel agora reflete apenas dados 100% reais.');
+                  }}
+                  className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+                >
+                  Zerar Métricas para Iniciar Produção
+                </button>
+              </div>
+
+              {/* Blindagem do Painel Admin (PIN de Acesso) */}
+              <div className="p-6 bg-white dark:bg-[#131c2e] rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Shield className="w-4 h-4 text-[#E61E4D]" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Blindagem do Painel Admin (PIN de Acesso)
+                    </h3>
+                  </div>
+                  {adminPin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sessionStorage.removeItem('hostsmart_admin_unlocked_v1');
+                        setIsAdminLocked(true);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Lock className="w-3.5 h-3.5 text-[#E61E4D]" />
+                      <span>Bloquear Agora</span>
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Proteja seu painel de gerenciamento com um PIN criptografado (4 a 6 dígitos). Sistema 100% blindado sem banco de dados externo, com retenção temporária automática de até 3 dias para registros de pesquisa.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder={adminPin ? 'Alterar PIN (4-6 dígitos)' : 'Definir PIN (ex: 1234)'}
+                    value={newPinDraft}
+                    onChange={(e) => setNewPinDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="flex-1 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D]"
+                  />
+                  <button
+                    type="button"
+                    disabled={newPinDraft.length < 4}
+                    onClick={() => {
+                      localStorage.setItem('hostsmart_admin_pin_v1', encryptVaultValue(newPinDraft));
+                      sessionStorage.setItem('hostsmart_admin_unlocked_v1', 'true');
+                      setAdminPin(newPinDraft);
+                      setNewPinDraft('');
+                      showToast('PIN criptografado do Painel Admin ativado!');
+                    }}
+                    className="px-4 py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white rounded-xl text-xs font-bold disabled:opacity-40 cursor-pointer"
+                  >
+                    {adminPin ? 'Atualizar PIN' : 'Ativar Blindagem'}
+                  </button>
+                  {adminPin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        localStorage.removeItem('hostsmart_admin_pin_v1');
+                        sessionStorage.removeItem('hostsmart_admin_unlocked_v1');
+                        setAdminPin('');
+                        showToast('PIN de acesso removido.');
+                      }}
+                      className="px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      Remover PIN
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-6 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-2xl space-y-3">
+                <h3 className="text-sm font-bold text-red-900 dark:text-red-300">
+                  Restaurar Imóveis Padrão
+                </h3>
+                <p className="text-xs text-red-700 dark:text-red-400">
+                  Restaura os imóveis padrão originais (como o Oásis no Deserto de Yucca Valley) e limpa as personalizações locais.
+                </p>
+                <button
+                  onClick={() => {
+                    setConfirmState({
+                      title: 'Restaurar Configurações Padrão',
+                      description: 'Isso restaurará os imóveis e configurações originais e limpará as personalizações locais. Deseja continuar?',
+                      confirmLabel: 'Restaurar Padrão',
+                      variant: 'danger',
+                      onConfirm: () => {
+                        resetToInitialData();
+                        setConfirmState(null);
+                        showToast('Dados restaurados para o padrão inicial!');
+                      },
+                    });
+                  }}
+                  className="py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Restaurar Padrão
+                </button>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* =========================================================================
+          3. TOAST NOTIFICATION
+      ========================================================================= */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-2xl bg-slate-900 text-white shadow-2xl text-xs font-semibold animate-in slide-in-from-bottom duration-200 border border-slate-700">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* House Editor Modal */}
+      {editingHouse && (
+        <HouseEditorModal
+          house={editingHouse === 'new' ? null : editingHouse}
+          isOpen={!!editingHouse}
+          onClose={() => setEditingHouse(null)}
+        />
+      )}
+
+      {/* Lead Editor Modal */}
+      {editingLead && (
+        <LeadEditorModal
+          lead={editingLead}
+          isOpen={!!editingLead}
+          onClose={() => setEditingLead(null)}
+        />
+      )}
+
+      {/* Branded Confirmation Modal */}
+      <ConfirmModal
+        isOpen={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        description={confirmState?.description || ''}
+        confirmLabel={confirmState?.confirmLabel}
+        variant={confirmState?.variant}
+        onConfirm={() => confirmState?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
+      />
+
+      {/* Admin Shield PIN Lock Screen */}
+      {isAdminLocked && adminPin && (
+        <div className="fixed inset-0 z-[150] bg-[#0b0f19]/95 backdrop-blur-xl flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#131c2e] border border-slate-800 p-6 text-center shadow-2xl space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#E61E4D] to-[#FF5A5F] text-white flex items-center justify-center mx-auto shadow-lg shadow-pink-500/25">
+              <Lock className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-lg font-extrabold text-white">Painel Admin Blindado</h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Digite seu PIN de segurança para acessar o gerenciamento.
+              </p>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              autoFocus
+              placeholder="••••"
+              value={pinInput}
+              onChange={(e) => {
+                setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                setPinError('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (pinInput === adminPin) {
+                    sessionStorage.setItem('hostsmart_admin_unlocked_v1', 'true');
+                    setIsAdminLocked(false);
+                    setPinInput('');
+                  } else {
+                    setPinError('PIN incorreto. Tente novamente.');
+                  }
+                }
+              }}
+              className="w-full px-4 py-3 rounded-2xl bg-slate-900 border border-slate-700 text-center text-lg font-mono tracking-[0.4em] text-white outline-none focus:border-[#E61E4D] focus:ring-2 focus:ring-[#E61E4D]/30"
+            />
+            {pinError && <p className="text-xs text-red-400 font-semibold">{pinError}</p>}
+            <button
+              type="button"
+              onClick={() => {
+                if (pinInput === adminPin) {
+                  sessionStorage.setItem('hostsmart_admin_unlocked_v1', 'true');
+                  setIsAdminLocked(false);
+                  setPinInput('');
+                } else {
+                  setPinError('PIN incorreto. Tente novamente.');
+                }
+              }}
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md hover:brightness-105 cursor-pointer"
+            >
+              <Unlock className="w-4 h-4" />
+              <span>Desbloquear Painel</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

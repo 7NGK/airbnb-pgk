@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #222222;
+    background-color: #f8fafc;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.4);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(107, 114, 128, 0.6);
+}
+
+/* Unified Dark Studio Theme for HouseEditorModal */
+.dark .hostsmart-editor-form .bg-slate-50,
+.dark .hostsmart-editor-form .bg-gray-50,
+.dark .hostsmart-editor-form .bg-white {
+  background-color: #131c2e;
+}
+
+.dark .hostsmart-editor-form input:not([type="checkbox"]):not([type="file"]),
+.dark .hostsmart-editor-form textarea {
+  background-color: #0b0f19;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+.dark .hostsmart-editor-form input:not([type="checkbox"]):not([type="file"])::placeholder,
+.dark .hostsmart-editor-form textarea::placeholder {
+  color: #64748b;
+}
+
+.dark .hostsmart-editor-form .border-slate-200,
+.dark .hostsmart-editor-form .border-gray-200,
+.dark .hostsmart-editor-form .border-slate-300,
+.dark .hostsmart-editor-form .border-gray-300 {
+  border-color: #1e293b;
+}
+
+.dark .hostsmart-editor-form label,
+.dark .hostsmart-editor-form .text-gray-700,
+.dark .hostsmart-editor-form .text-gray-800,
+.dark .hostsmart-editor-form .text-gray-900,
+.dark .hostsmart-editor-form .text-slate-700,
+.dark .hostsmart-editor-form .text-slate-800,
+.dark .hostsmart-editor-form .text-slate-900 {
+  color: #e2e8f0;
+}
+
+.dark .hostsmart-editor-form .text-gray-500,
+.dark .hostsmart-editor-form .text-gray-600,
+.dark .hostsmart-editor-form .text-slate-500,
+.dark .hostsmart-editor-form .text-slate-600 {
+  color: #94a3b8;
+}

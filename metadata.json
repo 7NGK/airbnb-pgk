@@ -1,0 +1,6 @@
+{
+  "name": "HostSmart - Gestor de Aluguel & Reservas",
+  "description": "Sistema avançado de dashboard inteligente para criação e gestão de casas de temporada com identidade idêntica Airbnb, fluxo de reserva em etapas, gestão de leads e notificações via Telegram Bot.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

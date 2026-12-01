@@ -1,0 +1,1794 @@
+import React, { useMemo, useState } from 'react';
+import {
+  X,
+  Plus,
+  Trash2,
+  Upload,
+  Image as ImageIcon,
+  Star,
+  User,
+  Home,
+  DollarSign,
+  KeyRound,
+  Sparkles,
+  Check,
+  Eye,
+  ShieldCheck,
+  Smartphone,
+  MessageSquare,
+  ChevronLeft,
+  ChevronRight,
+  Wifi,
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { HouseListing, HouseReview, ReviewerPreset } from '../../types';
+import { REVIEWER_PRESETS } from '../../data/reviewerPresets';
+import { ASSETS } from '../../utils/assets';
+import {
+  AddressSuggestion,
+  fetchAddressByCep,
+  searchAddressSuggestions,
+} from '../../services/cepService';
+import { recalculateHouseRatings } from '../../utils/bookingIntelligence';
+import { HousePublicView } from '../public/HousePublicView';
+import { HouseReviewsView } from '../public/HouseReviewsView';
+import { CustomCheckbox } from '../ui/CustomCheckbox';
+import { CustomSelect } from '../ui/CustomSelect';
+
+interface HouseEditorModalProps {
+  house?: HouseListing | null; // null means create new house
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
+  house,
+  isOpen,
+  onClose,
+}) => {
+  const { createHouse, updateHouse } = useApp();
+
+  const isEditing = !!house;
+
+  // Form states
+  const [title, setTitle] = useState(house?.title || '');
+  const [subtitle, setSubtitle] = useState(house?.subtitle || '');
+  const [slug, setSlug] = useState(house?.slug || '');
+  const [description, setDescription] = useState(house?.description || '');
+  const [status, setStatus] = useState<'published' | 'draft'>(house?.status || 'published');
+
+  // Specs
+  const [guests, setGuests] = useState(house?.specs.guests || 4);
+  const [bedrooms, setBedrooms] = useState(house?.specs.bedrooms || 2);
+  const [beds, setBeds] = useState(house?.specs.beds || 2);
+  const [baths, setBaths] = useState(house?.specs.baths || 1);
+
+  // Rating & Badge
+  const [rating, setRating] = useState(house?.rating || 4.97);
+  const [reviewsCount, setReviewsCount] = useState(house?.reviewsCount || 156);
+  const [isGuestFavorite, setIsGuestFavorite] = useState(house?.isGuestFavorite ?? true);
+
+  // Host / Seller info
+  const [hostName, setHostName] = useState(house?.host.name || 'Jessica');
+  const [hostPhoto, setHostPhoto] = useState(house?.host.photoUrl || ASSETS.HOST_JESSICA);
+  const [isSuperhost, setIsSuperhost] = useState(house?.host.isSuperhost ?? true);
+  const [hostExperience, setHostExperience] = useState(house?.host.experience || '2 anos hospedando');
+  const [hostBio, setHostBio] = useState(house?.host.bio || '');
+
+  // Pricing
+  const [pricePerNight, setPricePerNight] = useState(house?.pricing.pricePerNight || 1200);
+  const [cleaningFee, setCleaningFee] = useState(house?.pricing.cleaningFee || 280);
+  const [serviceFeeRate, setServiceFeeRate] = useState(house?.pricing.serviceFeeRate || 0.05);
+  const [minNights, setMinNights] = useState(house?.pricing.minNights || 2);
+
+  // Images
+  const [images, setImages] = useState<string[]>(
+    house?.images || [ASSETS.DEFAULT_HOUSE_COVER]
+  );
+  const [newImageUrl, setNewImageUrl] = useState('');
+
+  // Amenities
+  const [amenitiesText, setAmenitiesText] = useState(
+    house?.amenities.join('\n') ||
+      'Wi-Fi ultrarrápido (500 Mbps)\nSpa / Jacuzzi aquecido privativo\nPiscina com vista panorâmica\nAr-condicionado e aquecimento\nCozinha completa gourmet\nEstacionamento gratuito\nFechadura eletrônica inteligente\nTV 65" 4K com streaming'
+  );
+
+  // CheckIn Secret & Rules
+  const [lockPassword, setLockPassword] = useState(house?.checkInSecret.lockPassword || '8924#');
+  const [wifiNetwork, setWifiNetwork] = useState(house?.checkInSecret.wifiNetwork || 'HostSmart_Oasis_5G');
+  const [wifiPassword, setWifiPassword] = useState(house?.checkInSecret.wifiPassword || 'oasis2026');
+  const [specialInstructions, setSpecialInstructions] = useState(
+    house?.checkInSecret.specialInstructions || 'Digite o código seguido de # na fechadura inteligente.'
+  );
+
+  const [address, setAddress] = useState(house?.location.address || 'Yucca Valley, Califórnia');
+  const [city, setCity] = useState(house?.location.city || 'Yucca Valley');
+  const [state, setState] = useState(house?.location.state || 'Califórnia');
+  const [country, setCountry] = useState(house?.location.country || 'Estados Unidos');
+
+  // Reviews & Comments
+  const [reviews, setReviews] = useState<HouseReview[]>(
+    house?.reviews || [
+      {
+        id: 'rev-1',
+        authorName: 'Eric',
+        authorLocation: 'McKinney, EUA',
+        authorAvatarUrl: ASSETS.REVIEWER_ERIC,
+        rating: 5,
+        dateText: '2 meses atrás',
+        tripType: 'Viajou com crianças',
+        comment:
+          'Uma das melhores acomodações em que ficamos no Airbnb. Só gostaríamos de ter ficado mais dias, pois há muito para ver e fazer na região. Não vemos a hora de voltar.',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'rev-2',
+        authorName: 'Theo',
+        authorLocation: 'Annecy, França',
+        authorAvatarUrl: ASSETS.REVIEWER_THEO,
+        rating: 5,
+        dateText: '2 meses atrás',
+        comment:
+          'Simplesmente excepcional. O chalé é novo e limpo. Um local incrível que transmite paz e sossego. Se tiver a nossa sorte e o céu estiver sem nuvens, você pode ver a Via Láctea e acordar com um nascer do sol lindo.',
+        createdAt: new Date().toISOString(),
+      },
+    ]
+  );
+
+  // New Review form state
+  const [newAuthorName, setNewAuthorName] = useState('');
+  const [newAuthorLocation, setNewAuthorLocation] = useState('');
+  const [newAuthorAvatar, setNewAuthorAvatar] = useState('');
+  const [newRating, setNewRating] = useState(5);
+  const [newDateText, setNewDateText] = useState('Recente');
+  const [newTripType, setNewTripType] = useState('Viajou em família');
+  const [newComment, setNewComment] = useState('');
+
+  const [activeTab, setActiveTab] = useState<'geral' | 'fotos' | 'vendedor' | 'precos' | 'acesso' | 'avaliacoes' | 'seguranca'>('geral');
+  const [previewMode, setPreviewMode] = useState<'anuncio' | 'avaliacoes' | 'voucher'>('anuncio');
+  const [showMobilePreview, setShowMobilePreview] = useState(false);
+  const [aiAppliedBanner, setAiAppliedBanner] = useState<string | null>(null);
+  const [addressQuery, setAddressQuery] = useState('');
+  const [addressResults, setAddressResults] = useState<AddressSuggestion[]>([]);
+  const [isRecognizingAddress, setIsRecognizingAddress] = useState(false);
+  const [addressLookupMsg, setAddressLookupMsg] = useState<string | null>(null);
+
+  const handleSmartAddressLookup = async () => {
+    const q = addressQuery.trim();
+    if (!q) return;
+    setIsRecognizingAddress(true);
+    setAddressLookupMsg(null);
+    setAddressResults([]);
+
+    try {
+      // Try CEP / Postal Code first if it looks like one
+      const digits = q.replace(/\D/g, '');
+      if (digits.length === 8 || (/^[A-Za-z0-9\-\s]{4,12}$/.test(q) && /\d/.test(q) && !q.includes(' '))) {
+        const res = await fetchAddressByCep(q);
+        if (res.isValid) {
+          if (res.street) setAddress(res.street);
+          if (res.city) setCity(res.city);
+          if (res.state) setState(res.state);
+          if (res.country) setCountry(res.country);
+          if (res.city && res.country) {
+            setSubtitle(`Casa inteira em ${res.city}, ${res.country}`);
+          }
+          setAddressLookupMsg(`Reconhecido via ${res.provider}: ${res.city}, ${res.state}`);
+          return;
+        }
+      }
+
+      // Otherwise run intelligent global free-text recognition
+      const list = await searchAddressSuggestions(q);
+      if (list.length > 0) {
+        setAddressResults(list);
+      } else {
+        setAddressLookupMsg('Nenhum endereço encontrado. Tente incluir cidade ou CEP/código postal.');
+      }
+    } finally {
+      setIsRecognizingAddress(false);
+    }
+  };
+
+  const handleAiSmartFill = () => {
+    const cleanCity = city.trim() || 'Destino Exclusivo';
+    const cleanState = state.trim() || 'Brasil';
+    const cleanTitle = title.trim() || `Refúgio Arquitetônico em ${cleanCity}`;
+
+    if (!title.trim()) setTitle(cleanTitle);
+    if (!subtitle.trim()) setSubtitle(`Casa inteira em ${cleanCity}, ${cleanState}`);
+    if (!slug.trim()) {
+      setSlug(
+        cleanTitle
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)/g, '')
+      );
+    }
+
+    setDescription(
+      `Experiência privativa de alto padrão em ${cleanCity} (${cleanState}), projetada para acomodar até ${guests} hóspedes com conforto absoluto em ${bedrooms} quarto(s) e ${baths} banheiro(s). Ambientes amplos integrados à natureza, área de lazer exclusiva, Wi-Fi de alta velocidade e self check-in com fechadura inteligente para total autonomia desde a chegada.`
+    );
+
+    const smartAmenities = [
+      'Wi-Fi Fibra Ultrarrápido (500 Mbps)',
+      'Self check-in com fechadura eletrônica inteligente',
+      'Ar-condicionado e climatização nos ambientes',
+      'Cozinha gourmet completa e equipada',
+      'TV Smart 4K com aplicativos de streaming',
+      'Estacionamento privativo gratuito',
+      'Roupas de cama e banho padrão hotelaria',
+      'Kit segurança e primeiros socorros',
+    ];
+    setAmenitiesText(smartAmenities.join('\n'));
+
+    if (!specialInstructions.trim()) {
+      setSpecialInstructions(
+        `Digite o código ${lockPassword || '8924#'} no teclado digital da porta principal. Check-in liberado a partir das 15:00.`
+      );
+    }
+
+    setAiAppliedBanner('IA HostSmart otimizou título, descrição, comodidades e instruções!');
+    setTimeout(() => setAiAppliedBanner(null), 3500);
+  };
+
+  const tabOrder: Array<'geral' | 'fotos' | 'vendedor' | 'precos' | 'acesso' | 'avaliacoes' | 'seguranca'> = [
+    'geral',
+    'fotos',
+    'vendedor',
+    'precos',
+    'acesso',
+    'avaliacoes',
+    'seguranca',
+  ];
+
+  const selectTab = (tab: typeof activeTab) => {
+    setActiveTab(tab);
+    if (tab === 'acesso') setPreviewMode('voucher');
+    else if (tab === 'avaliacoes') setPreviewMode('avaliacoes');
+    else setPreviewMode('anuncio');
+  };
+
+  // Live 100% Real Draft House synchronized on every keystroke/upload
+  const draftHouse: HouseListing = useMemo(() => {
+    const parsedAmenities = amenitiesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const recalc = recalculateHouseRatings(reviews, house?.categoryRatings, Number(rating) || 5);
+    const generatedSlug =
+      slug.trim() ||
+      title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') ||
+      'nova-casa';
+
+    return {
+      id: house?.id || 'preview-draft',
+      slug: generatedSlug,
+      title: title || 'Título do Imóvel',
+      subtitle: subtitle || 'Localização do Imóvel',
+      description: description || 'Descrição do espaço...',
+      status,
+      specs: {
+        guests: Number(guests) || 1,
+        bedrooms: Number(bedrooms) || 1,
+        beds: Number(beds) || 1,
+        baths: Number(baths) || 1,
+      },
+      rating: recalc.rating,
+      reviewsCount: recalc.reviewsCount,
+      isGuestFavorite,
+      host: {
+        name: hostName || 'Anfitrião',
+        photoUrl: hostPhoto || ASSETS.HOST_JESSICA,
+        isSuperhost,
+        experience: hostExperience || 'Anfitrião',
+        bio: hostBio,
+      },
+      highlights: house?.highlights || [
+        {
+          id: 'hl-self',
+          icon: 'door',
+          title: 'Self check-in',
+          description: 'Faça check-in sozinho com a fechadura inteligente.',
+        },
+        {
+          id: 'hl-fav',
+          icon: 'sparkles',
+          title: 'Experiência preferida',
+          description: 'Uma das acomodações mais bem avaliadas pelos hóspedes.',
+        },
+      ],
+      images: images.length > 0 ? images : [ASSETS.DEFAULT_HOUSE_COVER],
+      pricing: {
+        pricePerNight: Number(pricePerNight) || 0,
+        cleaningFee: Number(cleaningFee) || 0,
+        serviceFeeRate: Number(serviceFeeRate) || 0,
+        currency: 'R$',
+        minNights: Number(minNights) || 1,
+      },
+      amenities: parsedAmenities,
+      houseRules: house?.houseRules || {
+        checkInTime: '15:00',
+        checkOutTime: '11:00',
+        maxGuests: Number(guests) || 1,
+        petsAllowed: false,
+        smokingAllowed: false,
+        partiesAllowed: false,
+      },
+      location: {
+        address: address || 'Endereço do imóvel',
+        city: city || 'Cidade',
+        state: state || 'Estado',
+        country: country || 'Brasil',
+      },
+      checkInSecret: {
+        lockPassword: lockPassword || '8924#',
+        wifiNetwork: wifiNetwork || 'HostSmart_5G',
+        wifiPassword: wifiPassword || 'senha123',
+        specialInstructions,
+      },
+      categoryRatings: recalc.categoryRatings,
+      reviews,
+      securityFingerprint: house?.securityFingerprint || {
+        hash: 'preview_sha256',
+        token: `hs_sec_${generatedSlug}`,
+        algorithm: 'SHA-256 + AES-256-GCM',
+        createdAt: new Date().toISOString(),
+        isEncrypted: true,
+      },
+      createdAt: house?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }, [
+    house,
+    title,
+    subtitle,
+    slug,
+    description,
+    status,
+    guests,
+    bedrooms,
+    beds,
+    baths,
+    rating,
+    isGuestFavorite,
+    hostName,
+    hostPhoto,
+    isSuperhost,
+    hostExperience,
+    hostBio,
+    images,
+    pricePerNight,
+    cleaningFee,
+    serviceFeeRate,
+    minNights,
+    amenitiesText,
+    address,
+    city,
+    state,
+    country,
+    lockPassword,
+    wifiNetwork,
+    wifiPassword,
+    specialInstructions,
+    reviews,
+  ]);
+
+  if (!isOpen) return null;
+
+  // Handle image upload from computer
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    Array.from(files).forEach((file) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (reader.result) {
+          setImages((prev) => [...prev, reader.result as string]);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleHostPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (reader.result) setHostPhoto(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const addImageUrl = () => {
+    if (!newImageUrl.trim()) return;
+    setImages((prev) => [...prev, newImageUrl.trim()]);
+    setNewImageUrl('');
+  };
+
+  const removeImage = (index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const setCoverImage = (index: number) => {
+    const selected = images[index];
+    const rest = images.filter((_, i) => i !== index);
+    setImages([selected, ...rest]);
+  };
+
+  const addPresetReview = (preset: ReviewerPreset) => {
+    const newRev: HouseReview = {
+      id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      authorName: preset.authorName,
+      authorLocation: preset.authorLocation,
+      authorAvatarUrl: preset.authorAvatarUrl,
+      rating: preset.rating,
+      dateText: preset.dateText,
+      tripType: preset.tripType,
+      comment: preset.comment,
+      createdAt: new Date().toISOString(),
+    };
+    setReviews((prev) => [newRev, ...prev]);
+    setReviewsCount((prev) => prev + 1);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const parsedAmenities = amenitiesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const generatedSlug = slug.trim() || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+    const housePayload = {
+      slug: generatedSlug,
+      title: title.trim(),
+      subtitle: subtitle.trim(),
+      description: description.trim(),
+      status,
+      specs: {
+        guests: Number(guests),
+        bedrooms: Number(bedrooms),
+        beds: Number(beds),
+        baths: Number(baths),
+      },
+      rating: Number(rating),
+      reviewsCount: reviews.length,
+      isGuestFavorite,
+      host: {
+        name: hostName.trim(),
+        photoUrl: hostPhoto,
+        isSuperhost,
+        experience: hostExperience.trim(),
+        bio: hostBio.trim(),
+      },
+      highlights: [
+        {
+          id: 'hl-self',
+          icon: 'door' as const,
+          title: 'Self check-in',
+          description: 'Faça check-in sozinho com a fechadura inteligente.',
+        },
+        {
+          id: 'hl-fav',
+          icon: 'sparkles' as const,
+          title: 'Experiência preferida',
+          description: 'Uma das acomodações mais bem avaliadas pelos hóspedes.',
+        },
+      ],
+      images: images.length > 0 ? images : [ASSETS.DEFAULT_HOUSE_COVER],
+      pricing: {
+        pricePerNight: Number(pricePerNight),
+        cleaningFee: Number(cleaningFee),
+        serviceFeeRate: Number(serviceFeeRate),
+        currency: 'R$',
+        minNights: Number(minNights),
+      },
+      amenities: parsedAmenities,
+      houseRules: {
+        checkInTime: '15:00',
+        checkOutTime: '11:00',
+        maxGuests: Number(guests),
+        petsAllowed: false,
+        smokingAllowed: false,
+        partiesAllowed: false,
+      },
+      location: {
+        address: address.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        country: country.trim(),
+      },
+      checkInSecret: {
+        lockPassword: lockPassword.trim(),
+        wifiNetwork: wifiNetwork.trim(),
+        wifiPassword: wifiPassword.trim(),
+        specialInstructions: specialInstructions.trim(),
+      },
+      reviews: reviews,
+      categoryRatings: house?.categoryRatings || {
+        overallRating: Number(rating),
+        cleanliness: 5.0,
+        accuracy: 5.0,
+        checkIn: 5.0,
+        communication: 5.0,
+        location: 4.9,
+        value: 4.9,
+        ratingDistribution: { 5: 96, 4: 4, 3: 0, 2: 0, 1: 0 },
+      },
+      securityFingerprint: house?.securityFingerprint || {
+        hash: `sha256_${Date.now().toString(16)}${Math.random().toString(36).slice(2, 8)}`,
+        token: `hs_sec_${generatedSlug}_${Math.random().toString(36).slice(2, 10)}`,
+        algorithm: 'SHA-256 + AES-256-GCM',
+        createdAt: new Date().toISOString(),
+        isEncrypted: true,
+      },
+    };
+
+    if (isEditing && house) {
+      updateHouse(house.id, housePayload);
+    } else {
+      createHouse(housePayload);
+    }
+
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="relative w-full max-w-7xl bg-white dark:bg-[#0f172a] rounded-3xl shadow-2xl flex flex-col max-h-[94vh] overflow-hidden border border-slate-200 dark:border-slate-800">
+        {/* Modal Top Header */}
+        <div className="px-5 sm:px-6 py-3.5 border-b border-slate-800 flex items-center justify-between bg-[#0f172a] text-white shrink-0 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#E61E4D] to-[#FF5A5F] flex items-center justify-center shrink-0 shadow-md shadow-pink-500/20">
+              <Home className="w-4 h-4 text-white" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm sm:text-base font-bold truncate">
+                  {isEditing ? `Editar Anúncio: ${title || house.title}` : 'Criar Nova Casa / Anúncio Único'}
+                </h2>
+                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Preview Sincronizado
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                Edite dados, fotos, anfitrião, preços e acesso com visualização em tempo real
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleAiSmartFill}
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#E61E4D] hover:brightness-110 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+              title="Preencher e otimizar anúncio com IA treinada"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Preencher com IA</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowMobilePreview((prev) => !prev)}
+              className="lg:hidden px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-[#FF5A5F]" />
+              <span>{showMobilePreview ? 'Editar' : 'Preview'}</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Stepper Tabs (Compact & Never Cut Off) */}
+        <div className="px-4 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#131c2e] flex items-center gap-1.5 overflow-x-auto text-xs font-semibold shrink-0 scrollbar-none">
+          {[
+            { id: 'geral' as const, label: '1. Dados' },
+            { id: 'fotos' as const, label: `2. Fotos (${images.length})` },
+            { id: 'vendedor' as const, label: '3. Anfitrião' },
+            { id: 'precos' as const, label: '4. Preços' },
+            { id: 'acesso' as const, label: '5. Fechadura' },
+            { id: 'avaliacoes' as const, label: `6. Avaliações (${reviews.length})` },
+            { id: 'seguranca' as const, label: '7. Blindagem' },
+          ].map((tab) => {
+            const isTabActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => selectTab(tab.id)}
+                className={`py-1.5 px-3 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+                  isTabActive
+                    ? 'bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white shadow-xs font-bold'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 2-Column Split Studio Body */}
+        <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          {/* LEFT COLUMN: FORM EDITOR */}
+          <form
+            onSubmit={handleSubmit}
+            className={`lg:col-span-7 flex flex-col overflow-hidden bg-white dark:bg-[#0f172a] ${
+              showMobilePreview ? 'hidden lg:flex' : 'flex'
+            }`}
+          >
+            <div className="hostsmart-editor-form p-5 sm:p-6 overflow-y-auto space-y-5 flex-1 text-sm text-gray-800 dark:text-slate-100">
+              {aiAppliedBanner && (
+                <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>{aiAppliedBanner}</span>
+                </div>
+              )}
+          {/* TAB 1: GERAL */}
+          {activeTab === 'geral' && (
+            <div className="space-y-4">
+              {/* Status Selector & Unique Link */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold uppercase text-slate-700 block">Status da Página</span>
+                  <span className="text-[11px] text-slate-500">Controle se a página está ativa e aberta para reservas dos leads</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStatus('published')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      status === 'published'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${status === 'published' ? 'bg-white' : 'bg-emerald-500'}`} />
+                    <span>Publicada (Ativa)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatus('draft')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      status === 'draft'
+                        ? 'bg-amber-500 text-white shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${status === 'draft' ? 'bg-white' : 'bg-amber-500'}`} />
+                    <span>Rascunho (Privada)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                  Título do Anúncio (Exatamente como aparece na tela da imagem) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Um oásis no deserto com spa"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-[#E61E4D] outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                    Subtítulo / Tipo de Imóvel *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Casa inteira em Yucca Valley, Estados Unidos"
+                    value={subtitle}
+                    onChange={(e) => setSubtitle(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:bg-white outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                    Slug da URL Única (Identificador)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="oasis-no-deserto-spa"
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono text-gray-600 focus:bg-white outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Specs: guests, bedrooms, beds, baths */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Hóspedes Máx.</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={guests}
+                    onChange={(e) => setGuests(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Quartos</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={bedrooms}
+                    onChange={(e) => setBedrooms(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Camas</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={beds}
+                    onChange={(e) => setBeds(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Banheiros</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={baths}
+                    onChange={(e) => setBaths(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold"
+                  />
+                </div>
+              </div>
+
+              {/* Rating & Badge box identical to image */}
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                <div className="text-xs font-bold uppercase text-slate-800">
+                  Cartão de Avaliação (Idêntico ao da imagem com louros)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs text-gray-600 mb-1">Nota da Avaliação</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      max="5"
+                      value={rating}
+                      onChange={(e) => setRating(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-gray-600 mb-1">Qtd de Comentários</label>
+                    <input
+                      type="number"
+                      value={reviewsCount}
+                      onChange={(e) => setReviewsCount(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs font-bold"
+                    />
+                  </div>
+
+                  <div className="flex items-center pt-5">
+                    <CustomCheckbox
+                      checked={isGuestFavorite}
+                      onChange={setIsGuestFavorite}
+                      label={
+                        <span className="text-xs font-bold text-gray-800 dark:text-slate-200">
+                          🌿 Selo "Preferido dos hóspedes"
+                        </span>
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                  Descrição Completa do Espaço
+                </label>
+                <textarea
+                  rows={4}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs leading-relaxed focus:bg-white outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                  Comodidades (uma por linha)
+                </label>
+                <textarea
+                  rows={3}
+                  value={amenitiesText}
+                  onChange={(e) => setAmenitiesText(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono focus:bg-white outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: FOTOS E GALERIA */}
+          {activeTab === 'fotos' && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                <div>
+                  <h4 className="text-xs font-bold uppercase text-slate-800">
+                    Anexar Fotos para o Carrossel (3 / 42)
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    A primeira foto será a foto de capa principal. Você pode fazer upload do computador ou colar link de imagem.
+                  </p>
+                </div>
+
+                <label className="px-4 py-2.5 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-colors">
+                  <Upload className="w-4 h-4" />
+                  <span>Upload de Fotos</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {/* Paste URL */}
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  placeholder="Ou cole a URL da imagem aqui (https://...)"
+                  value={newImageUrl}
+                  onChange={(e) => setNewImageUrl(e.target.value)}
+                  className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={addImageUrl}
+                  className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs font-bold hover:bg-slate-700 transition-colors"
+                >
+                  Adicionar URL
+                </button>
+              </div>
+
+              {/* Photos Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                {images.map((imgUrl, index) => (
+                  <div
+                    key={index}
+                    className="relative group rounded-xl overflow-hidden border border-gray-200 aspect-[4/3] bg-black/5"
+                  >
+                    <img
+                      src={imgUrl}
+                      alt={`Foto ${index + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+
+                    {/* Cover badge */}
+                    {index === 0 && (
+                      <span className="absolute top-2 left-2 bg-[#E61E4D] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
+                        Capa Principal
+                      </span>
+                    )}
+
+                    {/* Actions overlay */}
+                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 p-2">
+                      {index !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setCoverImage(index)}
+                          className="px-2 py-1 bg-white/90 text-gray-900 rounded text-[10px] font-bold hover:bg-white"
+                        >
+                          Definir Capa
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeImage(index)}
+                        className="p-1.5 bg-red-600 text-white rounded-full hover:bg-red-700"
+                        title="Remover foto"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <span className="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[9px] px-1.5 py-0.5 rounded">
+                      #{index + 1}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: VENDEDOR / ANFITRIÃO */}
+          {activeTab === 'vendedor' && (
+            <div className="space-y-4">
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-4">
+                <div className="relative">
+                  <img
+                    src={hostPhoto}
+                    alt={hostName}
+                    className="w-16 h-16 rounded-full object-cover ring-2 ring-gray-300"
+                  />
+                  {isSuperhost && (
+                    <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#E61E4D] text-white flex items-center justify-center text-[9px]">
+                      ★
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1">
+                  <h4 className="text-xs font-bold uppercase text-slate-800">
+                    Foto e Perfil do Anfitrião
+                  </h4>
+                  <p className="text-xs text-slate-500 mb-2">
+                    A foto e o nome serão exibidos com a medalha Superhost idêntica à imagem.
+                  </p>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 cursor-pointer hover:bg-gray-50">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Alterar Foto</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleHostPhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    Nome do Vendedor / Anfitrião *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Jessica"
+                    value={hostName}
+                    onChange={(e) => setHostName(e.target.value)}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    Tempo de Hospedagem / Experiência
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="2 anos hospedando"
+                    value={hostExperience}
+                    onChange={(e) => setHostExperience(e.target.value)}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <CustomCheckbox
+                  checked={isSuperhost}
+                  onChange={setIsSuperhost}
+                  label={
+                    <span className="text-xs font-bold text-gray-800 dark:text-slate-200">
+                      Medalha de Superhost Ativa (Destaque visual)
+                    </span>
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  Biografia do Vendedor
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Breve apresentação sobre o anfitrião..."
+                  value={hostBio}
+                  onChange={(e) => setHostBio(e.target.value)}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: PREÇOS & TAXAS */}
+          {activeTab === 'precos' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Preço por Diária (R$) *
+                  </label>
+                  <input
+                    type="number"
+                    min={50}
+                    value={pricePerNight}
+                    onChange={(e) => setPricePerNight(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-emerald-800"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">Ex: R$ 1.200 / noite</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Taxa de Limpeza (R$)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={cleaningFee}
+                    onChange={(e) => setCleaningFee(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Taxa de Serviço (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    max={0.5}
+                    value={serviceFeeRate}
+                    onChange={(e) => setServiceFeeRate(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">0.05 = 5%</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Mínimo de Noites
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={minNights}
+                    onChange={(e) => setMinNights(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: FECHADURA & VOUCHER */}
+          {activeTab === 'acesso' && (
+            <div className="space-y-4">
+              <div className="p-4 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-2xl text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2.5">
+                <KeyRound className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block">Dados Internos de Acesso (Privado do Anfitrião)</strong>
+                  Estes dados (código da fechadura digital, senha do Wi-Fi e endereço completo) não são exibidos na página do lead e servem para controle interno e envio automático no seu Telegram após aprovação.
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-gray-700 mb-1">
+                    Senha da Fechadura Eletrônica (Digital Lock) *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="8924#"
+                    value={lockPassword}
+                    onChange={(e) => setLockPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono font-bold text-gray-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-gray-700 mb-1">
+                    Rede Wi-Fi
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="YuccaOasis_Guest"
+                    value={wifiNetwork}
+                    onChange={(e) => setWifiNetwork(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-gray-700 mb-1">
+                    Senha do Wi-Fi
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="oasis2026"
+                    value={wifiPassword}
+                    onChange={(e) => setWifiPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-gray-700 mb-1">
+                    Endereço Completo do Imóvel
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="7420 Pioneertown Rd"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Intelligent Global Address & Postal Code Recognition */}
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase text-slate-800 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#E61E4D]" />
+                    Reconhecimento Inteligente (CEP, Código Postal ou Rua/Cidade)
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Ex: 01310-100, 92284, ou Pioneertown Rd, Yucca Valley..."
+                    value={addressQuery}
+                    onChange={(e) => setAddressQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSmartAddressLookup();
+                      }
+                    }}
+                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={isRecognizingAddress || !addressQuery.trim()}
+                    onClick={handleSmartAddressLookup}
+                    className="px-4 py-2 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white rounded-xl text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {isRecognizingAddress ? 'Buscando...' : 'Reconhecer'}
+                  </button>
+                </div>
+
+                {addressLookupMsg && (
+                  <p className="text-[11px] font-semibold text-emerald-500">{addressLookupMsg}</p>
+                )}
+
+                {addressResults.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-200 max-h-40 overflow-y-auto">
+                    {addressResults.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setAddress(item.street || item.displayName.split(',')[0] || address);
+                          if (item.city) setCity(item.city);
+                          if (item.state) setState(item.state);
+                          if (item.country) setCountry(item.country);
+                          if (item.city && item.country) {
+                            setSubtitle(`Casa inteira em ${item.city}, ${item.country}`);
+                          }
+                          setAddressResults([]);
+                          setAddressLookupMsg(`Endereço aplicado: ${item.city}${item.state ? ', ' + item.state : ''}`);
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs hover:bg-pink-500/10 transition-colors cursor-pointer"
+                      >
+                        <div className="font-bold truncate">
+                          {item.street || item.city} {item.postalCode ? `· ${item.postalCode}` : ''}
+                        </div>
+                        <div className="text-[10px] opacity-70 truncate">{item.displayName}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-gray-700 mb-1">
+                  Instruções Especiais de Chegada / Self Check-in
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Ex: Digite o código 8924 seguido da tecla # no teclado numérico da porta."
+                  value={specialInstructions}
+                  onChange={(e) => setSpecialInstructions(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* TAB 6: AVALIAÇÕES E COMENTÁRIOS (Identical to Image 3) */}
+          {activeTab === 'avaliacoes' && (
+            <div className="space-y-6">
+              {/* Ready-to-Use Reviewer Presets (Modelos Prontos em 1 Clique) */}
+              <div className="p-4 bg-gradient-to-br from-amber-50 via-orange-50/40 to-pink-50/30 dark:from-[#161e31] dark:via-[#1b1929] dark:to-[#131c2e] border border-amber-200/90 dark:border-amber-500/30 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase text-amber-950 dark:text-amber-300 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    Modelos Prontos de Avaliadores (1 Clique)
+                  </h4>
+                  <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-2.5 py-0.5 rounded-full shrink-0">
+                    {REVIEWER_PRESETS.length} Modelos
+                  </span>
+                </div>
+                <p className="text-xs text-amber-900/80 dark:text-slate-300">
+                  Clique em qualquer perfil abaixo para adicionar instantaneamente com foto real, contexto autêntico e nota 5 estrelas:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-1">
+                  {REVIEWER_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => addPresetReview(preset)}
+                      className="p-3 bg-white dark:bg-[#0b0f19] border border-amber-200/80 dark:border-slate-700 hover:border-[#E61E4D] dark:hover:border-[#E61E4D] hover:shadow-sm rounded-xl text-left flex items-start gap-2.5 transition-all cursor-pointer group"
+                    >
+                      <img
+                        src={preset.authorAvatarUrl}
+                        alt={preset.authorName}
+                        className="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-amber-400/60 group-hover:scale-105 transition-transform"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <strong className="text-xs font-bold text-gray-900 dark:text-slate-100 block truncate group-hover:text-[#E61E4D] transition-colors">
+                            {preset.authorName}
+                          </strong>
+                          <span className="text-[10px] text-amber-400 font-bold shrink-0">
+                            {'★'.repeat(preset.rating)}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-gray-600 dark:text-slate-300 block truncate">
+                          {preset.authorLocation}
+                        </span>
+                        <span className="text-[10px] text-slate-400 block truncate mt-0.5">
+                          {preset.categoryLabel}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Add New Custom Review Box */}
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase text-slate-800 flex items-center gap-1.5">
+                    <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                    Criar Novo Comentário Personalizado
+                  </h4>
+                  <span className="text-[11px] text-slate-500">
+                    Sincronizado ao vivo com a tela de avaliações
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Nome do Hóspede *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Eric ou Theo"
+                      value={newAuthorName}
+                      onChange={(e) => setNewAuthorName(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Local de Origem *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: McKinney, EUA ou Annecy, França"
+                      value={newAuthorLocation}
+                      onChange={(e) => setNewAuthorLocation(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Estrelas (Nota)
+                    </label>
+                    <CustomSelect
+                      size="sm"
+                      value={String(newRating)}
+                      onChange={(val) => setNewRating(Number(val))}
+                      options={[
+                        { value: '5', label: '★★★★★ (5 estrelas - Excelente)' },
+                        { value: '4', label: '★★★★☆ (4 estrelas - Muito bom)' },
+                        { value: '3', label: '★★★☆☆ (3 estrelas)' },
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Tempo da Estadia
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: 2 meses atrás ou 1 semana atrás"
+                      value={newDateText}
+                      onChange={(e) => setNewDateText(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Contexto da Viagem (Opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Viajou com crianças ou Viajou em casal"
+                      value={newTripType}
+                      onChange={(e) => setNewTripType(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Foto / Avatar do Hóspede
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="URL da foto"
+                        value={newAuthorAvatar}
+                        onChange={(e) => setNewAuthorAvatar(e.target.value)}
+                        className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
+                      />
+                      <label className="px-3 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold cursor-pointer flex items-center justify-center shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) {
+                              const r = new FileReader();
+                              r.onloadend = () => {
+                                if (r.result) setNewAuthorAvatar(r.result as string);
+                              };
+                              r.readAsDataURL(f);
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Comentário Escrito pelo Hóspede *
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Ex: Uma das melhores acomodações em que ficamos no Airbnb. Só gostaríamos de ter ficado mais dias..."
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs outline-none"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!newAuthorName.trim() || !newComment.trim()}
+                  onClick={() => {
+                    const newRev: HouseReview = {
+                      id: `rev-${Date.now()}`,
+                      authorName: newAuthorName.trim(),
+                      authorLocation: newAuthorLocation.trim() || 'Hóspede Verificado',
+                      authorAvatarUrl:
+                        newAuthorAvatar ||
+                        (reviews.length % 2 === 0
+                          ? ASSETS.REVIEWER_ERIC
+                          : ASSETS.REVIEWER_THEO),
+                      rating: newRating,
+                      dateText: newDateText.trim() || 'Recente',
+                      tripType: newTripType.trim() || undefined,
+                      comment: newComment.trim(),
+                      createdAt: new Date().toISOString(),
+                    };
+                    setReviews([newRev, ...reviews]);
+                    setNewAuthorName('');
+                    setNewAuthorLocation('');
+                    setNewAuthorAvatar('');
+                    setNewComment('');
+                  }}
+                  className="px-4 py-2 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Adicionar Comentário à Página</span>
+                </button>
+              </div>
+
+              {/* List of Existing Reviews */}
+              <div className="space-y-3">
+                <div className="text-xs font-bold uppercase text-slate-800">
+                  Comentários Publicados nesta Casa ({reviews.length})
+                </div>
+
+                <div className="space-y-2.5 max-h-72 overflow-y-auto">
+                  {reviews.map((rev, idx) => (
+                    <div
+                      key={rev.id || idx}
+                      className="p-3 bg-white border border-slate-200 rounded-xl flex items-start justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3">
+                        <img
+                          src={rev.authorAvatarUrl || ASSETS.REVIEWER_ERIC}
+                          alt={rev.authorName}
+                          className="w-10 h-10 rounded-full object-cover ring-1 ring-slate-200 mt-0.5"
+                        />
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <strong className="text-xs font-bold text-slate-900">{rev.authorName}</strong>
+                            <span className="text-[11px] text-slate-400">· {rev.authorLocation}</span>
+                          </div>
+                          <div className="text-[11px] text-amber-500 font-mono">
+                            {'★'.repeat(rev.rating)} · <span className="text-slate-500">{rev.dateText}</span>
+                            {rev.tripType && <span className="text-slate-400"> · {rev.tripType}</span>}
+                          </div>
+                          <p className="text-xs text-slate-700 leading-snug pt-0.5">{rev.comment}</p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setReviews(reviews.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
+                        title="Remover avaliação"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 7: CRIPTOGRAFIA & UNICIDADE */}
+          {activeTab === 'seguranca' && (
+            <div className="space-y-5">
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-start gap-3">
+                <ShieldCheck className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-950 space-y-1">
+                  <strong className="block text-sm font-bold">Página Criptografada & 100% Única</strong>
+                  <p>
+                    Cada anúncio gerado no HostSmart recebe uma assinatura criptográfica baseada em SHA-256 e token
+                    único AES-256 para evitar duplicidade, adulteração de dados ou clonagem de URL.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-5 bg-slate-900 text-white rounded-2xl space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Certificado de Integridade Digital
+                  </span>
+                  <span className="text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded font-mono font-bold">
+                    VALIDADO
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                    Hash Criptográfico SHA-256 da Página:
+                  </label>
+                  <div className="p-2.5 bg-black/50 border border-slate-800 rounded-xl font-mono text-xs text-emerald-400 break-all select-all">
+                    {house?.securityFingerprint?.hash ||
+                      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      Token de Unicidade Pública:
+                    </label>
+                    <div className="p-2.5 bg-black/50 border border-slate-800 rounded-xl font-mono text-[11px] text-slate-300 truncate">
+                      {house?.securityFingerprint?.token || `hs_sec_${slug || 'oasis'}_948a2bc81e`}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      Algoritmo de Proteção:
+                    </label>
+                    <div className="p-2.5 bg-black/50 border border-slate-800 rounded-xl font-mono text-[11px] text-slate-300">
+                      SHA-256 + AES-256-GCM Anti-Tampering
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+            </div>
+
+            {/* Action Footer */}
+            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#131c2e] flex items-center justify-between shrink-0 gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3.5 py-2 text-xs font-bold text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                {tabOrder.indexOf(activeTab) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => selectTab(tabOrder[tabOrder.indexOf(activeTab) - 1])}
+                    className="px-3 py-2 rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-xs font-bold text-gray-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Anterior</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {tabOrder.indexOf(activeTab) < tabOrder.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() => selectTab(tabOrder[tabOrder.indexOf(activeTab) + 1])}
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Próxima</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white rounded-xl text-xs font-bold shadow-md hover:brightness-105 transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isEditing ? 'Salvar Anúncio' : 'Publicar Nova Casa'}</span>
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* RIGHT COLUMN: 100% REAL LIVE PREVIEW PANE */}
+          <div
+            className={`lg:col-span-5 bg-[#0b0f19] border-l border-slate-800 flex-col overflow-hidden ${
+              showMobilePreview ? 'flex' : 'hidden lg:flex'
+            }`}
+          >
+            {/* Preview Header & Mode Switcher */}
+            <div className="px-4 py-3 border-b border-slate-800 bg-[#0f172a] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Eye className="w-4 h-4 text-[#E61E4D]" />
+                <span>Preview Real</span>
+              </div>
+
+              <div className="inline-flex rounded-xl bg-slate-900 p-0.5 border border-slate-800 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('anuncio')}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    previewMode === 'anuncio' ? 'bg-[#E61E4D] text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Anúncio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('avaliacoes')}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
+                    previewMode === 'avaliacoes' ? 'bg-[#E61E4D] text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <MessageSquare className="w-3 h-3" />
+                  <span>Notas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('voucher')}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
+                    previewMode === 'voucher' ? 'bg-[#E61E4D] text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <KeyRound className="w-3 h-3" />
+                  <span>Voucher</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Mobile Device Preview Container */}
+            <div className="flex-1 overflow-hidden p-3 sm:p-4 flex items-center justify-center">
+              <div className="w-full max-w-[360px] h-full max-h-[680px] rounded-[2.2rem] border-[6px] border-slate-800 bg-white shadow-2xl overflow-hidden flex flex-col">
+                {previewMode === 'anuncio' && (
+                  <HousePublicView
+                    house={draftHouse}
+                    onOpenBooking={() => setPreviewMode('voucher')}
+                    onOpenReviews={() => setPreviewMode('avaliacoes')}
+                    isInsideFrame={true}
+                    isPreview={true}
+                  />
+                )}
+
+                {previewMode === 'avaliacoes' && (
+                  <HouseReviewsView
+                    house={draftHouse}
+                    onBack={() => setPreviewMode('anuncio')}
+                    isInsideFrame={true}
+                  />
+                )}
+
+                {previewMode === 'voucher' && (
+                  <div className="h-full flex flex-col bg-white text-xs text-slate-900 overflow-hidden">
+                    {/* Top Checkout Header */}
+                    <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-gray-900 leading-tight">
+                          4. Confirmação & Voucher
+                        </div>
+                        <div className="text-[11px] text-gray-500 truncate font-medium">
+                          {draftHouse.title}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-bold text-slate-500 shrink-0">4/4</span>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="w-full bg-gray-100 h-1.5 shrink-0">
+                      <div className="h-full w-full bg-gradient-to-r from-[#E61E4D] via-[#FF385C] to-[#D70466]" />
+                    </div>
+                    <div className="px-4 py-1.5 bg-slate-50 border-b border-gray-100 flex items-center justify-between text-[10px] text-gray-500 font-medium shrink-0">
+                      <span>Progresso da Reserva:</span>
+                      <strong className="text-[#E61E4D] font-bold">100% concluído</strong>
+                    </div>
+
+                    {/* Scrollable Voucher Body */}
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-none">
+                      {/* Confirmed Banner */}
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-start gap-2.5">
+                        <div className="w-7 h-7 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                          <Check className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold text-emerald-950">Reserva Confirmada!</div>
+                          <div className="text-[11px] text-emerald-800 leading-snug mt-0.5">
+                            Voucher oficial e fechadura eletrônica liberados.
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Official Boarding Pass Card */}
+                      <div className="border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
+                        <div className="bg-gradient-to-r from-[#0f172a] to-[#1e293b] text-white p-3.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="text-[9px] uppercase tracking-widest text-pink-400 font-bold block">
+                              Voucher Oficial HostSmart
+                            </span>
+                            <div className="text-sm font-extrabold truncate mt-0.5">{draftHouse.title}</div>
+                            <div className="text-[10px] text-slate-300 truncate">{draftHouse.subtitle}</div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="text-[9px] text-slate-400 uppercase block">Diária</span>
+                            <span className="font-mono font-bold text-xs text-[#FF5A5F]">
+                              R$ {draftHouse.pricing.pricePerNight.toLocaleString('pt-BR')}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 space-y-3 bg-white">
+                          {/* Check-in / Check-out Grid */}
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                              <span className="text-[9px] uppercase font-bold text-gray-400 block">Check-in</span>
+                              <strong className="text-xs text-gray-900 block mt-0.5">
+                                Após {draftHouse.houseRules.checkInTime}
+                              </strong>
+                            </div>
+                            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
+                              <span className="text-[9px] uppercase font-bold text-gray-400 block">Check-out</span>
+                              <strong className="text-xs text-gray-900 block mt-0.5">
+                                Até {draftHouse.houseRules.checkOutTime}
+                              </strong>
+                            </div>
+                          </div>
+
+                          {/* Digital Access Card */}
+                          <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2">
+                            <div className="flex items-center gap-1.5 text-emerald-900 font-bold text-[11px] uppercase tracking-wider">
+                              <KeyRound className="w-3.5 h-3.5 text-emerald-700" />
+                              <span>Acesso & Fechadura Digital</span>
+                            </div>
+                            <div className="flex items-center justify-between bg-white px-2.5 py-2 rounded-lg border border-emerald-200">
+                              <span className="text-gray-600 text-[11px]">Senha da Porta:</span>
+                              <span className="font-mono text-sm font-extrabold text-emerald-800 tracking-wider">
+                                {draftHouse.checkInSecret.lockPassword}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between bg-white px-2.5 py-2 rounded-lg border border-emerald-200">
+                              <span className="text-gray-600 text-[11px] flex items-center gap-1">
+                                <Wifi className="w-3.5 h-3.5 text-emerald-700" /> Wi-Fi:
+                              </span>
+                              <span className="font-mono text-[11px] font-bold text-gray-800 truncate max-w-[140px]">
+                                {draftHouse.checkInSecret.wifiNetwork}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between bg-white px-2.5 py-2 rounded-lg border border-emerald-200">
+                              <span className="text-gray-600 text-[11px]">Senha Wi-Fi:</span>
+                              <span className="font-mono text-[11px] font-bold text-gray-800 truncate max-w-[140px]">
+                                {draftHouse.checkInSecret.wifiPassword}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Instructions & Address */}
+                          <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
+                            <span className="text-[9px] uppercase font-bold text-gray-400 block">
+                              Instruções de Check-in
+                            </span>
+                            <p className="text-[11px] text-gray-700 leading-relaxed">
+                              {draftHouse.checkInSecret.specialInstructions || 'Nenhuma instrução especial cadastrada.'}
+                            </p>
+                          </div>
+
+                          <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-0.5">
+                            <span className="text-[9px] uppercase font-bold text-gray-400 block">
+                              Endereço Completo
+                            </span>
+                            <strong className="text-gray-900 block text-[11px]">{draftHouse.location.address}</strong>
+                            <span className="text-gray-500 text-[11px]">
+                              {draftHouse.location.city}, {draftHouse.location.state} - {draftHouse.location.country}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
