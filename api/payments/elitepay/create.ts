@@ -1,4 +1,5 @@
 import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security.js';
+import { readStore } from '../../_store.js';
 
 // Vercel Serverless Proxy for Elite PAYbr Cash-In (Deposit PIX)
 // Official Docs: POST https://api.elitepaybr.com/api/v1/deposit
@@ -26,8 +27,14 @@ export default async function handler(req: any, res: any) {
       customerDocument,
     } = body;
 
-    const clientId = String(apiKey || process.env.ELITEPAY_CLIENT_ID || '').trim();
-    const clientSecret = String(apiSecret || process.env.ELITEPAY_CLIENT_SECRET || '').trim();
+    let clientId = String(apiKey || process.env.ELITEPAY_CLIENT_ID || '').trim();
+    let clientSecret = String(apiSecret || process.env.ELITEPAY_CLIENT_SECRET || '').trim();
+
+    if (!clientId || !clientSecret) {
+      const { store } = await readStore();
+      clientId = clientId || String(store.paymentSettings?.elitePay?.apiKey || '').trim();
+      clientSecret = clientSecret || String(store.paymentSettings?.elitePay?.apiSecret || '').trim();
+    }
 
     if (!clientId || !clientSecret) {
       return res.status(400).json({

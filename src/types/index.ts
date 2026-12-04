@@ -215,6 +215,7 @@ export interface UniaoPayConfig {
   autoApproveOnWebhook: boolean;
   lastTestedAt?: string;
   lastStatus?: 'connected' | 'error' | 'pending';
+  hasCredentials?: boolean;
 }
 
 export interface ElitePayConfig {
@@ -226,6 +227,7 @@ export interface ElitePayConfig {
   autoApproveOnWebhook: boolean;
   lastTestedAt?: string;
   lastStatus?: 'connected' | 'error' | 'pending';
+  hasCredentials?: boolean;
 }
 
 export interface SyncPayConfig {
@@ -236,6 +238,7 @@ export interface SyncPayConfig {
   autoApproveOnWebhook: boolean;
   lastTestedAt?: string;
   lastStatus?: 'connected' | 'error' | 'pending';
+  hasCredentials?: boolean;
 }
 
 export interface PaymentSettings {

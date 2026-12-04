@@ -241,10 +241,16 @@ export const PaymentsPanel: React.FC = () => {
                   ? settings.elitePay?.enabled
                   : settings.syncPay?.enabled;
                 const hasCreds = isUniao
-                  ? Boolean(settings.uniaoPay?.apiKey?.trim())
+                  ? Boolean(settings.uniaoPay?.hasCredentials || settings.uniaoPay?.apiKey?.trim())
                   : isElite
-                  ? Boolean(settings.elitePay?.apiKey?.trim() && settings.elitePay?.apiSecret?.trim())
-                  : Boolean(settings.syncPay?.clientId?.trim() && settings.syncPay?.clientSecret?.trim());
+                  ? Boolean(
+                      settings.elitePay?.hasCredentials ||
+                        (settings.elitePay?.apiKey?.trim() && settings.elitePay?.apiSecret?.trim())
+                    )
+                  : Boolean(
+                      settings.syncPay?.hasCredentials ||
+                        (settings.syncPay?.clientId?.trim() && settings.syncPay?.clientSecret?.trim())
+                    );
                 const rawStatus = isUniao
                   ? settings.uniaoPay?.lastStatus
                   : isElite

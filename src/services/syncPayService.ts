@@ -48,26 +48,14 @@ export async function createSyncPayPix(
 
   const cleanAmount = Math.max(1, Number(Number(amount || 0).toFixed(2)));
 
-  if (!clientId?.trim() || !clientSecret?.trim()) {
-    return {
-      success: false,
-      status: 'error',
-      provider: 'SyncPay',
-      transaction_id: '',
-      amount: cleanAmount,
-      pix_code: '',
-      error: 'Informe o client_id e o client_secret da SyncPay para conectar em produção.',
-    };
-  }
-
-  // 1. Call Vercel Serverless Proxy (keeps client_secret server-to-server)
+  // 1. Call Vercel Serverless Proxy (keeps client_secret server-to-server and supports server-stored creds)
   try {
     const proxyRes = await fetch('/api/payments/syncpay/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        clientId: clientId.trim(),
-        clientSecret: clientSecret.trim(),
+        clientId: (clientId || '').trim(),
+        clientSecret: (clientSecret || '').trim(),
         amount: cleanAmount,
         description,
         external_id,
@@ -110,6 +98,18 @@ export async function createSyncPayPix(
     }
   } catch {
     // Proxy unavailable in pure static/local mode; try direct API below
+  }
+
+  if (!clientId?.trim() || !clientSecret?.trim()) {
+    return {
+      success: false,
+      status: 'error',
+      provider: 'SyncPay',
+      transaction_id: '',
+      amount: cleanAmount,
+      pix_code: '',
+      error: 'Informe o client_id e o client_secret da SyncPay para conectar em produção.',
+    };
   }
 
   // 2. Direct API fallback (for local dev without Vercel serverless routes)

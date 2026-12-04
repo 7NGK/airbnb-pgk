@@ -1,4 +1,5 @@
 import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security.js';
+import { readStore } from '../../_store.js';
 
 // Vercel Serverless Proxy for SyncPay (api.syncpayments.com.br)
 // Official Best Practices:
@@ -92,8 +93,14 @@ export default async function handler(req: any, res: any) {
     const body = parseSafeBody(req, res, 64_000);
     if (!body) return;
 
-    const clientId = String(body.clientId || process.env.SYNCPAY_CLIENT_ID || '').trim();
-    const clientSecret = String(body.clientSecret || process.env.SYNCPAY_CLIENT_SECRET || '').trim();
+    let clientId = String(body.clientId || process.env.SYNCPAY_CLIENT_ID || '').trim();
+    let clientSecret = String(body.clientSecret || process.env.SYNCPAY_CLIENT_SECRET || '').trim();
+
+    if (!clientId || !clientSecret) {
+      const { store } = await readStore();
+      clientId = clientId || String(store.paymentSettings?.syncPay?.clientId || '').trim();
+      clientSecret = clientSecret || String(store.paymentSettings?.syncPay?.clientSecret || '').trim();
+    }
 
     if (!clientId || !clientSecret) {
       return res.status(400).json({

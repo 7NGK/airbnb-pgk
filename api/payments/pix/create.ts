@@ -1,4 +1,5 @@
 import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security.js';
+import { readStore } from '../../_store.js';
 
 // Vercel Serverless Proxy for União 7 Pay PIX creation (avoids browser CORS issues)
 export default async function handler(req: any, res: any) {
@@ -14,7 +15,11 @@ export default async function handler(req: any, res: any) {
     const body = parseSafeBody(req, res, 64_000);
     if (!body) return;
     const { apiKey, amount, description, external_id, webhook_url } = body;
-    const resolvedKey = String(apiKey || process.env.UNIAOPAY_API_KEY || '').trim();
+    let resolvedKey = String(apiKey || process.env.UNIAOPAY_API_KEY || '').trim();
+    if (!resolvedKey) {
+      const { store } = await readStore();
+      resolvedKey = String(store.paymentSettings?.uniaoPay?.apiKey || '').trim();
+    }
 
     if (!resolvedKey) {
       return res.status(400).json({ success: false, error: 'Missing x-api-key' });

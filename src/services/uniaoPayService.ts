@@ -72,25 +72,13 @@ export async function createUniaoPayPix(
   const { apiKey, amount, description, external_id, webhook_url } = params;
   const cleanAmount = Math.max(1, Number(Number(amount || 0).toFixed(2)));
 
-  if (!apiKey?.trim()) {
-    return {
-      success: false,
-      status: 'error',
-      provider: 'União 7 Pay',
-      transaction_id: '',
-      amount: cleanAmount,
-      pix_code: '',
-      error: 'Informe a X-API-KEY da União 7 Pay para conectar em produção.',
-    };
-  }
-
-  // 1. Try backend proxy first to avoid browser CORS
+  // 1. Try backend proxy first (supports server-stored creds and avoids CORS)
   try {
     const proxyRes = await fetch('/api/payments/pix/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        apiKey: apiKey.trim(),
+        apiKey: (apiKey || '').trim(),
         amount: cleanAmount,
         description,
         external_id,
@@ -100,7 +88,7 @@ export async function createUniaoPayPix(
 
     const data = await proxyRes.json().catch(() => ({}));
     if (proxyRes.ok && data && (data.success || data.transaction || data.pix_code || data.transaction_id)) {
-      return normalizeUniaoPayResponse(data, cleanAmount, external_id, apiKey);
+      return normalizeUniaoPayResponse(data, cleanAmount, external_id, apiKey || '');
     }
 
     if (proxyRes.status !== 404) {
@@ -116,6 +104,18 @@ export async function createUniaoPayPix(
     }
   } catch {
     // Proxy not available locally, try direct fetch
+  }
+
+  if (!apiKey?.trim()) {
+    return {
+      success: false,
+      status: 'error',
+      provider: 'União 7 Pay',
+      transaction_id: '',
+      amount: cleanAmount,
+      pix_code: '',
+      error: 'Informe a X-API-KEY da União 7 Pay para conectar em produção.',
+    };
   }
 
   // 2. Direct fetch to official União 7 Pay endpoint

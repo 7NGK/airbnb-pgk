@@ -155,9 +155,24 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     : (['uniaopay', 'elitepay', 'syncpay'] as const);
 
   const isGatewayConfiguredAndEnabled = (gw: 'uniaopay' | 'elitepay' | 'syncpay') => {
-    if (gw === 'uniaopay') return Boolean(paymentSettings.uniaoPay?.enabled && paymentSettings.uniaoPay?.apiKey?.trim());
-    if (gw === 'elitepay') return Boolean(paymentSettings.elitePay?.enabled && paymentSettings.elitePay?.apiKey?.trim() && paymentSettings.elitePay?.apiSecret?.trim());
-    return Boolean(paymentSettings.syncPay?.enabled && paymentSettings.syncPay?.clientId?.trim() && paymentSettings.syncPay?.clientSecret?.trim());
+    if (gw === 'uniaopay') {
+      return Boolean(
+        paymentSettings.uniaoPay?.enabled &&
+          (paymentSettings.uniaoPay?.hasCredentials || paymentSettings.uniaoPay?.apiKey?.trim())
+      );
+    }
+    if (gw === 'elitepay') {
+      return Boolean(
+        paymentSettings.elitePay?.enabled &&
+          (paymentSettings.elitePay?.hasCredentials ||
+            (paymentSettings.elitePay?.apiKey?.trim() && paymentSettings.elitePay?.apiSecret?.trim()))
+      );
+    }
+    return Boolean(
+      paymentSettings.syncPay?.enabled &&
+        (paymentSettings.syncPay?.hasCredentials ||
+          (paymentSettings.syncPay?.clientId?.trim() && paymentSettings.syncPay?.clientSecret?.trim()))
+    );
   };
 
   const isGatewayHealthy = (gw: 'uniaopay' | 'elitepay' | 'syncpay') => {

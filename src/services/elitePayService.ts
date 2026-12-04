@@ -52,26 +52,14 @@ export async function createElitePayPix(
   const targetEndpoint = endpointUrl?.trim() || DEFAULT_ELITE_PAY_ENDPOINT;
   const cleanAmount = Math.max(1, Number(Number(amount || 0).toFixed(2)));
 
-  if (!apiKey?.trim() || !apiSecret?.trim()) {
-    return {
-      success: false,
-      status: 'error',
-      provider: 'Elite PAYbr',
-      transaction_id: '',
-      amount: cleanAmount,
-      pix_code: '',
-      error: 'Informe x-client-id e x-client-secret da Elite PAYbr para conectar em produção.',
-    };
-  }
-
-  // 1. Try serverless proxy first (keeps x-client-secret server-to-server)
+  // 1. Try serverless proxy first (keeps x-client-secret server-to-server and supports server-stored creds)
   try {
     const proxyRes = await fetch('/api/payments/elitepay/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        apiKey: apiKey.trim(),
-        apiSecret: apiSecret.trim(),
+        apiKey: (apiKey || '').trim(),
+        apiSecret: (apiSecret || '').trim(),
         endpointUrl: targetEndpoint,
         amount: cleanAmount,
         description,
@@ -110,6 +98,18 @@ export async function createElitePayPix(
     }
   } catch {
     // Proxy unavailable in pure static/local mode; fall through to direct fetch
+  }
+
+  if (!apiKey?.trim() || !apiSecret?.trim()) {
+    return {
+      success: false,
+      status: 'error',
+      provider: 'Elite PAYbr',
+      transaction_id: '',
+      amount: cleanAmount,
+      pix_code: '',
+      error: 'Informe x-client-id e x-client-secret da Elite PAYbr para conectar em produção.',
+    };
   }
 
   // 2. Direct API call if x-client-id and x-client-secret are configured

@@ -1,107 +1,15 @@
-import fs from 'fs';
 import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from './_security.js';
+import {
+  getKvConfig,
+  mergePaymentSettingsSafely,
+  mergeTelegramSettingsSafely,
+  readStore,
+  SyncStore,
+  THREE_DAYS_MS,
+  writeStore,
+} from './_store.js';
 
 // Vercel Serverless Function: Intelligent Encrypted Sync & Lead Metrics Persistence
-// Supports Vercel KV / Upstash Redis REST API (persistent across all instances & cold starts)
-// with automatic /tmp + globalThis fallback when KV env vars are not configured.
-
-const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
-const KV_KEY = 'hostsmart:sync:v1';
-const TMP_FILE = '/tmp/hostsmart_sync_v1.json';
-const MEMORY_KEY = '__HOSTSMART_STATELESS_SYNC__';
-
-interface SyncStore {
-  houses?: any[];
-  leads?: any[];
-  leadAccounts?: any[];
-  liveLeadSessions?: Array<{ sessionId?: string; updatedAt?: string; [key: string]: any }>;
-  paymentSettings?: Record<string, any>;
-  telegramSettings?: Record<string, any>;
-  siteSettings?: Record<string, any>;
-  notificationLogs?: Array<{ id?: string; timestamp?: string; [key: string]: any }>;
-  resetAt?: string;
-  updatedAt: string;
-}
-
-function getKvConfig(): { url: string; token: string } | null {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) return { url: url.replace(/\/+$/, ''), token };
-  return null;
-}
-
-async function readStore(): Promise<{ store: SyncStore; persistent: boolean }> {
-  const kv = getKvConfig();
-  if (kv) {
-    try {
-      const res = await fetch(`${kv.url}/get/${encodeURIComponent(KV_KEY)}`, {
-        headers: { Authorization: `Bearer ${kv.token}` },
-      });
-      if (res.ok) {
-        const json: any = await res.json();
-        if (json?.result) {
-          const parsed = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
-          if (parsed && typeof parsed === 'object') {
-            return { store: parsed as SyncStore, persistent: true };
-          }
-        }
-        return { store: { updatedAt: new Date(0).toISOString() }, persistent: true };
-      }
-    } catch {
-      // Fall through to tmp/memory fallback
-    }
-  }
-
-  const g = globalThis as Record<string, unknown>;
-  if (g[MEMORY_KEY]) {
-    return { store: g[MEMORY_KEY] as SyncStore, persistent: false };
-  }
-
-  try {
-    if (fs.existsSync(TMP_FILE)) {
-      const raw = fs.readFileSync(TMP_FILE, 'utf8');
-      const parsed = JSON.parse(raw) as SyncStore;
-      g[MEMORY_KEY] = parsed;
-      return { store: parsed, persistent: false };
-    }
-  } catch {
-    // ignore tmp read errors
-  }
-
-  const empty: SyncStore = { updatedAt: new Date(0).toISOString() };
-  g[MEMORY_KEY] = empty;
-  return { store: empty, persistent: false };
-}
-
-async function writeStore(store: SyncStore): Promise<boolean> {
-  const g = globalThis as Record<string, unknown>;
-  g[MEMORY_KEY] = store;
-
-  try {
-    fs.writeFileSync(TMP_FILE, JSON.stringify(store), 'utf8');
-  } catch {
-    // ignore tmp write errors on read-only environments
-  }
-
-  const kv = getKvConfig();
-  if (kv) {
-    try {
-      const res = await fetch(`${kv.url}/set/${encodeURIComponent(KV_KEY)}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${kv.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(store),
-      });
-      return res.ok;
-    } catch {
-      return false;
-    }
-  }
-
-  return false;
-}
 
 function pruneThreeDays<T>(items: T[], getTs: (item: T) => string | undefined): T[] {
   const cutoff = Date.now() - THREE_DAYS_MS;
@@ -161,13 +69,37 @@ function redactPublicStore(store: SyncStore): SyncStore {
           paymentSettings: {
             ...store.paymentSettings,
             uniaoPay: store.paymentSettings.uniaoPay
-              ? { ...store.paymentSettings.uniaoPay, apiKey: undefined }
+              ? {
+                  ...store.paymentSettings.uniaoPay,
+                  apiKey: undefined,
+                  hasCredentials: Boolean(
+                    store.paymentSettings.uniaoPay.apiKey?.trim() || process.env.UNIAOPAY_API_KEY
+                  ),
+                }
               : undefined,
             elitePay: store.paymentSettings.elitePay
-              ? { ...store.paymentSettings.elitePay, apiKey: undefined, apiSecret: undefined }
+              ? {
+                  ...store.paymentSettings.elitePay,
+                  apiKey: undefined,
+                  apiSecret: undefined,
+                  hasCredentials: Boolean(
+                    (store.paymentSettings.elitePay.apiKey?.trim() &&
+                      store.paymentSettings.elitePay.apiSecret?.trim()) ||
+                      (process.env.ELITEPAY_CLIENT_ID && process.env.ELITEPAY_CLIENT_SECRET)
+                  ),
+                }
               : undefined,
             syncPay: store.paymentSettings.syncPay
-              ? { ...store.paymentSettings.syncPay, clientId: undefined, clientSecret: undefined }
+              ? {
+                  ...store.paymentSettings.syncPay,
+                  clientId: undefined,
+                  clientSecret: undefined,
+                  hasCredentials: Boolean(
+                    (store.paymentSettings.syncPay.clientId?.trim() &&
+                      store.paymentSettings.syncPay.clientSecret?.trim()) ||
+                      (process.env.SYNCPAY_CLIENT_ID && process.env.SYNCPAY_CLIENT_SECRET)
+                  ),
+                }
               : undefined,
           },
         }
@@ -177,6 +109,7 @@ function redactPublicStore(store: SyncStore): SyncStore {
           telegramSettings: {
             ...store.telegramSettings,
             botToken: undefined,
+            hasBotToken: Boolean(store.telegramSettings.botToken?.trim()),
           },
         }
       : {}),
@@ -297,8 +230,12 @@ export default async function handler(req: any, res: any) {
               ),
             }
           : {}),
-        ...(body.paymentSettings ? { paymentSettings: body.paymentSettings } : {}),
-        ...(body.telegramSettings ? { telegramSettings: body.telegramSettings } : {}),
+        ...(body.paymentSettings
+          ? { paymentSettings: mergePaymentSettingsSafely(current.paymentSettings, body.paymentSettings) }
+          : {}),
+        ...(body.telegramSettings
+          ? { telegramSettings: mergeTelegramSettingsSafely(current.telegramSettings, body.telegramSettings) }
+          : {}),
         ...(body.siteSettings ? { siteSettings: body.siteSettings } : {}),
         ...(Array.isArray(body.notificationLogs)
           ? {

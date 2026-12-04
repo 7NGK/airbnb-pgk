@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../_security.js';
+import { confirmBookingFromWebhook } from '../_store.js';
 
 // Vercel Serverless Webhook for Elite PAYbr payment confirmations
 // Validates HMAC SHA-256 when ELITEPAY_CLIENT_SECRET is configured in Vercel env
@@ -32,17 +33,29 @@ export default async function handler(req: any, res: any) {
 
     const payload = parseSafeBody(req, res, 128_000);
     if (!payload) return;
+    const txId = payload.transactionId || payload.id || null;
+    const extId = payload.external_id || null;
+    const txState = payload.transactionState || payload.status || 'received';
+    const confirmed = await confirmBookingFromWebhook({
+      provider: 'Elite PAYbr',
+      transactionId: txId,
+      externalId: extId,
+      status: txState,
+    });
+
     return res.status(200).json({
       ok: true,
       provider: 'Elite PAYbr',
       receivedAt: new Date().toISOString(),
       eventId: req.headers['x-elite-event-id'] || null,
-      transactionId: payload.transactionId || payload.external_id || payload.id || null,
-      transactionState: payload.transactionState || payload.status || 'received',
+      transactionId: txId || extId,
+      transactionState: txState,
       statusMessage: payload.statusMessage || null,
       value: payload.value || null,
       netValue: payload.netValue || null,
       endToEndId: payload.endToEndId || null,
+      bookingConfirmed: confirmed.matched,
+      bookingId: confirmed.bookingId || null,
     });
   } catch (err: any) {
     return res.status(400).json({ ok: false, error: err?.message || 'Invalid webhook payload' });
