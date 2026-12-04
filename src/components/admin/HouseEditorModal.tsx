@@ -804,7 +804,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
               </div>
 
               {/* Status Selector & Unique Link */}
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="p-3.5 bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>
                   <span className="text-xs font-bold uppercase text-slate-700 block">Status da Página</span>
                   <span className="text-[11px] text-slate-500">Controle se a página está ativa e aberta para reservas dos leads</span>
@@ -925,7 +925,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
               </div>
 
               {/* Rating & Badge box identical to image */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+              <div className="p-4 bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
                 <div className="text-xs font-bold uppercase text-slate-800">
                   Cartão de Avaliação (Idêntico ao da imagem com louros)
                 </div>
@@ -997,7 +997,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
           {/* TAB 2: FOTOS E GALERIA */}
           {activeTab === 'fotos' && (
             <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-slate-800 rounded-xl">
                 <div>
                   <h4 className="text-xs font-bold uppercase text-slate-800">
                     Anexar Fotos para o Carrossel (3 / 42)
@@ -1091,7 +1091,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
           {/* TAB 3: VENDEDOR / ANFITRIÃO */}
           {activeTab === 'vendedor' && (
             <div className="space-y-4">
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-4">
+              <div className="p-4 bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-slate-800 rounded-xl flex items-center gap-4">
                 <div className="relative">
                   <img
                     src={hostPhoto}
@@ -1112,7 +1112,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   <p className="text-xs text-slate-500 mb-2">
                     A foto e o nome serão exibidos com a medalha Superhost idêntica à imagem.
                   </p>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 cursor-pointer hover:bg-gray-50">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg text-xs font-semibold text-gray-700 dark:text-slate-200 cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-700">
                     <Upload className="w-3.5 h-3.5" />
                     <span>Alterar Foto</span>
                     <input
@@ -1180,36 +1180,36 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
               </div>
 
               {/* Complete Editable Host Card & Metrics (Synced 100% Live) */}
-              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#131c2e] space-y-3">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                   Métricas & Detalhes do Card "Conheça seu anfitrião"
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
                       Meu Trabalho / Profissão
                     </label>
                     <input
                       type="text"
                       value={hostWork}
                       onChange={(e) => setHostWork(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
                       Curiosidade / Diferencial
                     </label>
                     <input
                       type="text"
                       value={hostCuriosity}
                       onChange={(e) => setHostCuriosity(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
                       Taxa de Resposta
                     </label>
                     <input
@@ -1217,11 +1217,11 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                       value={hostResponseRate}
                       onChange={(e) => setHostResponseRate(e.target.value)}
                       placeholder="100%"
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-mono"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs font-mono dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
                       Tempo de Resposta
                     </label>
                     <input
@@ -1229,11 +1229,11 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                       value={hostResponseTime}
                       onChange={(e) => setHostResponseTime(e.target.value)}
                       placeholder="Responde em até 1 hora"
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
                       Total de Avaliações (Card Anfitrião)
                     </label>
                     <input
@@ -1241,11 +1241,11 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                       min={0}
                       value={hostTotalReviews}
                       onChange={(e) => setHostTotalReviews(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold font-mono"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs font-bold font-mono dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
                       Nota Média do Anfitrião (Estrelas)
                     </label>
                     <input
@@ -1255,7 +1255,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                       step="0.01"
                       value={hostRating}
                       onChange={(e) => setHostRating(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold font-mono"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs font-bold font-mono dark:text-slate-100"
                     />
                   </div>
                 </div>
@@ -1507,30 +1507,30 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
               </div>
 
               {/* Editable House Rules & Neighborhood Highlights */}
-              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#131c2e] space-y-3">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                   Regras da Casa & Destaques do Bairro (Sincronizado no Mapa & Rodapé)
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Horário Check-in</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">Horário Check-in</label>
                     <input
                       type="text"
                       value={checkInTime}
                       onChange={(e) => setCheckInTime(e.target.value)}
                       placeholder="15:00"
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-mono"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs font-mono dark:text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Horário Check-out</label>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">Horário Check-out</label>
                     <input
                       type="text"
                       value={checkOutTime}
                       onChange={(e) => setCheckOutTime(e.target.value)}
                       placeholder="11:00"
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-mono"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs font-mono dark:text-slate-100"
                     />
                   </div>
                 </div>
@@ -1539,22 +1539,22 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   <CustomCheckbox
                     checked={petsAllowed}
                     onChange={setPetsAllowed}
-                    label={<span className="text-xs font-semibold text-gray-700">Aceita Pets</span>}
+                    label={<span className="text-xs font-semibold text-gray-700 dark:text-slate-300">Aceita Pets</span>}
                   />
                   <CustomCheckbox
                     checked={partiesAllowed}
                     onChange={setPartiesAllowed}
-                    label={<span className="text-xs font-semibold text-gray-700">Permite Festas/Eventos</span>}
+                    label={<span className="text-xs font-semibold text-gray-700 dark:text-slate-300">Permite Festas/Eventos</span>}
                   />
                   <CustomCheckbox
                     checked={smokingAllowed}
                     onChange={setSmokingAllowed}
-                    label={<span className="text-xs font-semibold text-gray-700">Permite Fumar</span>}
+                    label={<span className="text-xs font-semibold text-gray-700 dark:text-slate-300">Permite Fumar</span>}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
                     Destaques do Bairro (Exibido abaixo do mapa)
                   </label>
                   <textarea
@@ -1562,15 +1562,15 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                     value={neighborhoodDescription}
                     onChange={(e) => setNeighborhoodDescription(e.target.value)}
                     placeholder="Descreva os principais atrativos próximos, praias, restaurantes ou facilidades..."
-                    className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                    className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs dark:text-slate-100"
                   />
                 </div>
               </div>
 
               {/* Intelligent Global Address & Postal Code Recognition */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
+              <div className="p-4 bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-slate-800 rounded-2xl space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase text-slate-800 flex items-center gap-1.5">
+                  <span className="text-xs font-bold uppercase text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-[#E61E4D]" />
                     Reconhecimento Inteligente (CEP, Código Postal ou Rua/Cidade)
                   </span>
@@ -1699,7 +1699,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
               </div>
 
               {/* Add New Custom Review Box */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3.5">
+              <div className="p-4 bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase text-slate-800 flex items-center gap-1.5">
                     <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
@@ -1870,7 +1870,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   {reviews.map((rev, idx) => (
                     <div
                       key={rev.id || idx}
-                      className="p-3 bg-white border border-slate-200 rounded-xl flex items-start justify-between gap-3"
+                      className="p-3 bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-slate-800 rounded-xl flex items-start justify-between gap-3"
                     >
                       <div className="flex items-start gap-3">
                         <img

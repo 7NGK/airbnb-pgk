@@ -291,6 +291,7 @@ export interface TelegramSettings {
 
 export interface SiteSettings {
   faviconUrl: string;
+  faviconShape?: 'rounded' | 'square';
   brandName: string;
   updatedAt?: string;
 }

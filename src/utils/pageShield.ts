@@ -36,14 +36,21 @@ export function usePageShield(enabled: boolean) {
       }
     };
 
+    const handleSelectStart = (e: Event) => {
+      if (!isEditableOrAllowed(e.target)) {
+        e.preventDefault();
+      }
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       const ctrlOrMeta = e.ctrlKey || e.metaKey;
 
-      // Block F12, Ctrl+U (view source), Ctrl+S (save page), Ctrl+Shift+I/J/C (devtools)
+      // Block F12, PrintScreen, Ctrl+U (view source), Ctrl+S (save page), Ctrl+P (print/PDF), Ctrl+Shift+I/J/C (devtools)
       if (
         e.key === 'F12' ||
-        (ctrlOrMeta && (key === 'u' || key === 's')) ||
+        e.key === 'PrintScreen' ||
+        (ctrlOrMeta && (key === 'u' || key === 's' || key === 'p')) ||
         (ctrlOrMeta && e.shiftKey && (key === 'i' || key === 'j' || key === 'c'))
       ) {
         e.preventDefault();
@@ -56,10 +63,17 @@ export function usePageShield(enabled: boolean) {
       }
     };
 
+    // Hide page contents when attempting OS print/PDF dump
+    const printStyle = document.createElement('style');
+    printStyle.setAttribute('data-hostsmart-shield', 'print');
+    printStyle.textContent = '@media print { body { display: none !important; } }';
+    document.head.appendChild(printStyle);
+
     document.addEventListener('contextmenu', handleContextMenu);
     document.addEventListener('copy', handleCopyOrCut);
     document.addEventListener('cut', handleCopyOrCut);
     document.addEventListener('dragstart', handleDragStart);
+    document.addEventListener('selectstart', handleSelectStart);
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
@@ -67,7 +81,9 @@ export function usePageShield(enabled: boolean) {
       document.removeEventListener('copy', handleCopyOrCut);
       document.removeEventListener('cut', handleCopyOrCut);
       document.removeEventListener('dragstart', handleDragStart);
+      document.removeEventListener('selectstart', handleSelectStart);
       document.removeEventListener('keydown', handleKeyDown);
+      printStyle.remove();
     };
   }, [enabled]);
 }

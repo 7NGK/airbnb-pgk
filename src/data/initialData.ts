@@ -65,6 +65,7 @@ export const INITIAL_PAYMENT_SETTINGS: PaymentSettings = {
 
 export const INITIAL_SITE_SETTINGS: SiteSettings = {
   faviconUrl: '',
+  faviconShape: 'rounded',
   brandName: 'HostSmart',
 };
 

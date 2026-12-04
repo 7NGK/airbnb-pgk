@@ -360,31 +360,92 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     broadcastChange(STORAGE_KEYS.PAYMENTS, paymentSettings);
   }, [paymentSettings, broadcastChange]);
 
-  // Dynamically apply Universal Site Favicon to <head>
+  // Dynamically apply Universal Site Favicon (Redondo or Quadrado) to <head>
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    const shape = siteSettings.faviconShape === 'square' ? 'square' : 'rounded';
+    const rx = shape === 'rounded' ? '32' : '12';
     const defaultSvg =
       'data:image/svg+xml;utf8,' +
       encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#E61E4D"/><path d="M32 14L14 30h6v18h10V36h4v12h10V30h6L32 14z" fill="#ffffff"/></svg>'
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="${rx}" fill="#E61E4D"/><path d="M32 14L14 30h6v18h10V36h4v12h10V30h6L32 14z" fill="#ffffff"/></svg>`
       );
-    const href = siteSettings.faviconUrl?.trim() || defaultSvg;
-    let iconLink = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
-    if (!iconLink) {
-      iconLink = document.createElement('link');
-      iconLink.rel = 'icon';
-      document.head.appendChild(iconLink);
-    }
-    iconLink.href = href;
 
-    let appleLink = document.querySelector("link[rel='apple-touch-icon']") as HTMLLinkElement | null;
-    if (!appleLink) {
-      appleLink = document.createElement('link');
-      appleLink.rel = 'apple-touch-icon';
-      document.head.appendChild(appleLink);
+    const applyHref = (finalHref: string) => {
+      let iconLink = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
+      if (!iconLink) {
+        iconLink = document.createElement('link');
+        iconLink.rel = 'icon';
+        document.head.appendChild(iconLink);
+      }
+      iconLink.href = finalHref;
+
+      let appleLink = document.querySelector("link[rel='apple-touch-icon']") as HTMLLinkElement | null;
+      if (!appleLink) {
+        appleLink = document.createElement('link');
+        appleLink.rel = 'apple-touch-icon';
+        document.head.appendChild(appleLink);
+      }
+      appleLink.href = finalHref;
+    };
+
+    const rawUrl = siteSettings.faviconUrl?.trim();
+    if (!rawUrl) {
+      applyHref(defaultSvg);
+      return;
     }
-    appleLink.href = href;
-  }, [siteSettings.faviconUrl]);
+
+    // Clip uploaded/external favicon into circular or square shape using offscreen Canvas
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const size = 64;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          applyHref(rawUrl);
+          return;
+        }
+        ctx.clearRect(0, 0, size, size);
+        ctx.save();
+        ctx.beginPath();
+        if (shape === 'rounded') {
+          ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+        } else {
+          const r = 10;
+          ctx.moveTo(r, 0);
+          ctx.lineTo(size - r, 0);
+          ctx.quadraticCurveTo(size, 0, size, r);
+          ctx.lineTo(size, size - r);
+          ctx.quadraticCurveTo(size, size, size - r, size);
+          ctx.lineTo(r, size);
+          ctx.quadraticCurveTo(0, size, 0, size - r);
+          ctx.lineTo(0, r);
+          ctx.quadraticCurveTo(0, 0, r, 0);
+        }
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(img, 0, 0, size, size);
+        ctx.restore();
+        applyHref(canvas.toDataURL('image/png'));
+      } catch {
+        applyHref(rawUrl);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) applyHref(rawUrl);
+    };
+    img.src = rawUrl;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [siteSettings.faviconUrl, siteSettings.faviconShape]);
 
   useEffect(() => {
     broadcastChange(STORAGE_KEYS.SITE, siteSettings);
