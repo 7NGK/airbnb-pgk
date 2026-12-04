@@ -639,7 +639,7 @@ export const CreatorPortal: React.FC = () => {
 
                             <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-gradient-to-r from-[#E61E4D] to-emerald-400 transition-all duration-300"
+                                className="h-full bg-gradient-to-r from-[#E61E4D] via-[#FF385C] to-[#D70466] transition-all duration-300"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>

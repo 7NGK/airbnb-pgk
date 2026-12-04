@@ -726,7 +726,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
         {/* Animated Step Progress Bar */}
         <div className="w-full h-1.5 bg-slate-800 shrink-0 overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-[#E61E4D] via-[#FF385C] to-emerald-400 transition-all duration-300 ease-out"
+            className="h-full bg-gradient-to-r from-[#E61E4D] via-[#FF385C] to-[#D70466] transition-all duration-300 ease-out"
             style={{ width: `${stepProgressPercent}%` }}
           />
         </div>
