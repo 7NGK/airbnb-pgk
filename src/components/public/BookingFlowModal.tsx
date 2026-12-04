@@ -152,47 +152,40 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     ? paymentSettings.gatewayPriority
     : (['uniaopay', 'elitepay', 'syncpay'] as const);
 
-  const isGatewayEnabledAndReady = (gw: 'uniaopay' | 'elitepay' | 'syncpay') => {
-    if (gw === 'uniaopay') return Boolean(paymentSettings.uniaoPay?.enabled) && paymentSettings.uniaoPay?.lastStatus !== 'error';
-    if (gw === 'elitepay') return Boolean(paymentSettings.elitePay?.enabled) && paymentSettings.elitePay?.lastStatus !== 'error';
-    return Boolean(paymentSettings.syncPay?.enabled) && paymentSettings.syncPay?.lastStatus !== 'error';
+  const isGatewayConfiguredAndEnabled = (gw: 'uniaopay' | 'elitepay' | 'syncpay') => {
+    if (gw === 'uniaopay') return Boolean(paymentSettings.uniaoPay?.enabled && paymentSettings.uniaoPay?.apiKey?.trim());
+    if (gw === 'elitepay') return Boolean(paymentSettings.elitePay?.enabled && paymentSettings.elitePay?.apiKey?.trim() && paymentSettings.elitePay?.apiSecret?.trim());
+    return Boolean(paymentSettings.syncPay?.enabled && paymentSettings.syncPay?.clientId?.trim() && paymentSettings.syncPay?.clientSecret?.trim());
   };
 
-  const orderedPixGateways = priorityOrder.filter(isGatewayEnabledAndReady);
-  const isUniaoEnabled = orderedPixGateways.includes('uniaopay');
-  const isEliteEnabled = orderedPixGateways.includes('elitepay');
-  const isSyncEnabled = orderedPixGateways.includes('syncpay');
-  const isManualPixEnabled = Boolean(paymentSettings.pix.enabled);
-  const isCardEnabled = Boolean(paymentSettings.creditCard.enabled);
+  const isGatewayHealthy = (gw: 'uniaopay' | 'elitepay' | 'syncpay') => {
+    if (!isGatewayConfiguredAndEnabled(gw)) return false;
+    if (gw === 'uniaopay') return paymentSettings.uniaoPay?.lastStatus !== 'error';
+    if (gw === 'elitepay') return paymentSettings.elitePay?.lastStatus !== 'error';
+    return paymentSettings.syncPay?.lastStatus !== 'error';
+  };
 
-  const availableMethods: PaymentMethod[] = [
-    ...orderedPixGateways,
-    ...(isManualPixEnabled ? (['pix'] as PaymentMethod[]) : []),
-    ...(isCardEnabled ? (['cartao'] as PaymentMethod[]) : []),
-  ];
+  const healthyOrderedGateways = priorityOrder.filter(isGatewayHealthy);
+  const backupEnabledGateways = priorityOrder.filter(
+    (gw) => isGatewayConfiguredAndEnabled(gw) && !healthyOrderedGateways.includes(gw)
+  );
+  const orderedPixGateways = [...healthyOrderedGateways, ...backupEnabledGateways];
+  const isManualPixEnabled = Boolean(paymentSettings.pix?.enabled && paymentSettings.pix?.pixKey?.trim());
 
-  const defaultPaymentMethod: PaymentMethod = availableMethods[0] || 'pix';
+  const defaultPaymentMethod: PaymentMethod = orderedPixGateways[0] || (isManualPixEnabled ? 'pix' : 'uniaopay');
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(defaultPaymentMethod);
-  const [installments, setInstallments] = useState<number>(1);
   const [receiptImage, setReceiptImage] = useState<string | null>(initialBooking?.payment.receiptUrl || null);
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pixGenerating, setPixGenerating] = useState(false);
+  const [pixError, setPixError] = useState<string | null>(null);
 
   // União 7 Pay, Elite Pay & SyncPay live state
   const [uniaoPayData, setUniaoPayData] = useState<UniaoPayPixResponse | null>(null);
-  const [uniaoPayLoading, setUniaoPayLoading] = useState(false);
   const [elitePayData, setElitePayData] = useState<ElitePayPixResponse | null>(null);
-  const [elitePayLoading, setElitePayLoading] = useState(false);
   const [syncPayData, setSyncPayData] = useState<SyncPayPixResponse | null>(null);
-  const [syncPayLoading, setSyncPayLoading] = useState(false);
-
-  useEffect(() => {
-    if (availableMethods.length > 0 && !availableMethods.includes(paymentMethod)) {
-      setPaymentMethod(defaultPaymentMethod);
-    }
-  }, [isUniaoEnabled, isEliteEnabled, isSyncEnabled, isManualPixEnabled, isCardEnabled]);
 
   // Find active booking from state
   const currentBooking = leads.find((l) => l.id === bookingId) || initialBooking;
@@ -308,97 +301,106 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     }
   }, [isOpen, currentStep, fullName, whatsapp, email, removeLiveLeadSession]);
 
-  // When step 3 opens, generate PIX charge automatically for the selected gateway
-  useEffect(() => {
-    if (currentStep === 3 && paymentMethod === 'uniaopay' && !uniaoPayData && !uniaoPayLoading) {
-      generateUniaoPayCharge();
-    }
-    if (currentStep === 3 && paymentMethod === 'elitepay' && !elitePayData && !elitePayLoading) {
-      generateElitePayCharge();
-    }
-    if (currentStep === 3 && paymentMethod === 'syncpay' && !syncPayData && !syncPayLoading) {
-      generateSyncPayCharge();
-    }
-  }, [currentStep, paymentMethod, uniaoPayData, uniaoPayLoading, elitePayData, elitePayLoading, syncPayData, syncPayLoading]);
+  // Automatically generate PIX QR Code using the active primary API gateway,
+  // failing over seamlessly to secondary/tertiary active gateways if one is offline/error.
+  const activePixData =
+    paymentMethod === 'uniaopay'
+      ? uniaoPayData
+      : paymentMethod === 'elitepay'
+      ? elitePayData
+      : paymentMethod === 'syncpay'
+      ? syncPayData
+      : null;
 
-  const tryFailoverNextGateway = (failedGw: 'uniaopay' | 'elitepay' | 'syncpay') => {
-    if (paymentSettings.autoFallback === false) return;
-    const nextOnline = orderedPixGateways.find((g) => g !== failedGw);
-    if (nextOnline) {
-      setPaymentMethod(nextOnline);
-    } else if (isManualPixEnabled) {
+  const generateActivePixWithFailover = async () => {
+    if (orderedPixGateways.length === 0) {
+      if (isManualPixEnabled) {
+        setPaymentMethod('pix');
+        setPixError(null);
+      } else {
+        setPixError('Nenhuma gateway PIX ativa configurada no momento.');
+      }
+      return;
+    }
+
+    setPixGenerating(true);
+    setPixError(null);
+    const generatedId = bookingId || `RES-${Math.floor(1000 + Math.random() * 9000)}`;
+    const desc = `Reserva #${generatedId} - ${house.title}${isSplitPayment ? ' (Taxa Online)' : ''}`;
+
+    for (const gw of orderedPixGateways) {
+      try {
+        if (gw === 'uniaopay') {
+          const res = await createUniaoPayPix({
+            apiKey: paymentSettings.uniaoPay?.apiKey || '',
+            amount: onlineChargeAmount,
+            description: desc,
+            external_id: generatedId,
+            webhook_url: paymentSettings.uniaoPay?.webhookUrl,
+          });
+          if (res.success && res.pix_code && !res.isSimulated) {
+            setPaymentMethod('uniaopay');
+            setUniaoPayData(res);
+            setPixGenerating(false);
+            return;
+          }
+        } else if (gw === 'elitepay') {
+          const res = await createElitePayPix({
+            apiKey: paymentSettings.elitePay?.apiKey || '',
+            apiSecret: paymentSettings.elitePay?.apiSecret,
+            endpointUrl: paymentSettings.elitePay?.endpointUrl,
+            amount: onlineChargeAmount,
+            description: desc,
+            external_id: generatedId,
+            webhook_url: paymentSettings.elitePay?.webhookUrl,
+            customerName: fullName.trim() || undefined,
+            customerDocument: cpf.trim() || undefined,
+          });
+          if (res.success && res.pix_code && !res.isSimulated) {
+            setPaymentMethod('elitepay');
+            setElitePayData(res);
+            setPixGenerating(false);
+            return;
+          }
+        } else if (gw === 'syncpay') {
+          const res = await createSyncPayPix({
+            clientId: paymentSettings.syncPay?.clientId || '',
+            clientSecret: paymentSettings.syncPay?.clientSecret || '',
+            amount: onlineChargeAmount,
+            description: desc,
+            external_id: generatedId,
+            webhook_url: paymentSettings.syncPay?.webhookUrl,
+            customerName: fullName.trim() || undefined,
+            customerDocument: cpf.trim() || undefined,
+            customerEmail: email.trim() || undefined,
+            customerPhone: whatsapp.trim() || undefined,
+          });
+          if (res.success && res.pix_code && !res.isSimulated) {
+            setPaymentMethod('syncpay');
+            setSyncPayData(res);
+            setPixGenerating(false);
+            return;
+          }
+        }
+      } catch {
+        // Try next active gateway in priority order
+      }
+    }
+
+    if (isManualPixEnabled) {
       setPaymentMethod('pix');
+      setPixError(null);
+    } else {
+      setPixError('Não foi possível gerar o QR Code PIX nas gateways ativas. Tente novamente.');
     }
+    setPixGenerating(false);
   };
 
-  const generateUniaoPayCharge = async () => {
-    setUniaoPayLoading(true);
-    try {
-      const generatedId = bookingId || `RES-${Math.floor(1000 + Math.random() * 9000)}`;
-      const res = await createUniaoPayPix({
-        apiKey: paymentSettings.uniaoPay?.apiKey || '',
-        amount: onlineChargeAmount,
-        description: `Reserva #${generatedId} - ${house.title}${isSplitPayment ? ' (Taxa Online)' : ''}`,
-        external_id: generatedId,
-        webhook_url: paymentSettings.uniaoPay?.webhookUrl,
-      });
-      setUniaoPayData(res);
-    } catch (err) {
-      console.error('Failed to generate União 7 Pay charge:', err);
-      tryFailoverNextGateway('uniaopay');
-    } finally {
-      setUniaoPayLoading(false);
+  useEffect(() => {
+    if (currentStep === 3 && !activePixData && !pixGenerating && !pixError && paymentMethod !== 'pix') {
+      generateActivePixWithFailover();
     }
-  };
-
-  const generateElitePayCharge = async () => {
-    setElitePayLoading(true);
-    try {
-      const generatedId = bookingId || `RES-${Math.floor(1000 + Math.random() * 9000)}`;
-      const res = await createElitePayPix({
-        apiKey: paymentSettings.elitePay?.apiKey || '',
-        apiSecret: paymentSettings.elitePay?.apiSecret,
-        endpointUrl: paymentSettings.elitePay?.endpointUrl,
-        amount: onlineChargeAmount,
-        description: `Reserva #${generatedId} - ${house.title}${isSplitPayment ? ' (Taxa Online)' : ''}`,
-        external_id: generatedId,
-        webhook_url: paymentSettings.elitePay?.webhookUrl,
-        customerName: fullName.trim() || undefined,
-        customerDocument: cpf.trim() || undefined,
-      });
-      setElitePayData(res);
-    } catch (err) {
-      console.error('Failed to generate Elite Pay charge:', err);
-      tryFailoverNextGateway('elitepay');
-    } finally {
-      setElitePayLoading(false);
-    }
-  };
-
-  const generateSyncPayCharge = async () => {
-    setSyncPayLoading(true);
-    try {
-      const generatedId = bookingId || `RES-${Math.floor(1000 + Math.random() * 9000)}`;
-      const res = await createSyncPayPix({
-        clientId: paymentSettings.syncPay?.clientId || '',
-        clientSecret: paymentSettings.syncPay?.clientSecret || '',
-        amount: onlineChargeAmount,
-        description: `Reserva #${generatedId} - ${house.title}${isSplitPayment ? ' (Taxa Online)' : ''}`,
-        external_id: generatedId,
-        webhook_url: paymentSettings.syncPay?.webhookUrl,
-        customerName: fullName.trim() || undefined,
-        customerDocument: cpf.trim() || undefined,
-        customerEmail: email.trim() || undefined,
-        customerPhone: whatsapp.trim() || undefined,
-      });
-      setSyncPayData(res);
-    } catch (err) {
-      console.error('Failed to generate SyncPay charge:', err);
-      tryFailoverNextGateway('syncpay');
-    } finally {
-      setSyncPayLoading(false);
-    }
-  };
+  }, [currentStep, activePixData, pixGenerating, pixError, paymentMethod]);
 
   if (!isOpen) return null;
 
@@ -1366,437 +1368,153 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       )}
 
       {/* =========================================================================
-          STEP 3: PAYMENT WITH UNIÃO 7 PAY INTEGRATION
+          STEP 3: CLEAN QR CODE PIX (AUTO-FAILOVER PRINCIPAL -> SECUNDÁRIA -> TERCEIRA)
       ========================================================================= */}
-      {currentStep === 3 && (
-        <div className="space-y-4">
-          {/* Payment Method Selector */}
-          <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-              Escolha a Forma de Pagamento
-            </label>
-            <div className={`grid gap-2 ${availableMethods.length <= 2 ? 'grid-cols-2' : availableMethods.length === 3 ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
-              {isUniaoEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('uniaopay')}
-                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                    paymentMethod === 'uniaopay'
-                      ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
-                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  <Zap className="w-5 h-5 text-[#E61E4D]" />
-                  <span className="text-xs">União 7 Pay (PIX)</span>
-                </button>
-              )}
+      {currentStep === 3 && (() => {
+        const activePixCode =
+          paymentMethod === 'pix'
+            ? paymentSettings.pix?.copyPasteCode || paymentSettings.pix?.pixKey || ''
+            : activePixData?.pix_code || '';
+        const qrImageSrc =
+          paymentMethod === 'pix'
+            ? paymentSettings.pix?.qrCodeImageUrl ||
+              (activePixCode
+                ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(activePixCode)}`
+                : '')
+            : activePixData?.qr_base64 ||
+              (activePixCode
+                ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(activePixCode)}`
+                : '');
+        const activeProviderName =
+          paymentMethod === 'uniaopay'
+            ? 'União 7 Pay'
+            : paymentMethod === 'elitepay'
+            ? 'Elite PAYbr'
+            : paymentMethod === 'syncpay'
+            ? 'SyncPay'
+            : 'PIX';
 
-              {isEliteEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('elitepay')}
-                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                    paymentMethod === 'elitepay'
-                      ? 'border-indigo-500 bg-indigo-50/60 text-indigo-700 font-bold shadow-xs'
-                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  <Zap className="w-5 h-5 text-indigo-500" />
-                  <span className="text-xs">Elite Pay (PIX)</span>
-                </button>
-              )}
-
-              {isSyncEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('syncpay')}
-                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                    paymentMethod === 'syncpay'
-                      ? 'border-cyan-500 bg-cyan-50/60 text-cyan-700 font-bold shadow-xs'
-                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  <Zap className="w-5 h-5 text-cyan-500" />
-                  <span className="text-xs">SyncPay (PIX)</span>
-                </button>
-              )}
-
-              {isManualPixEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('pix')}
-                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                    paymentMethod === 'pix'
-                      ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
-                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  <QrCode className="w-5 h-5" />
-                  <span className="text-xs">PIX Manual</span>
-                </button>
-              )}
-
-              {isCardEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('cartao')}
-                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                    paymentMethod === 'cartao'
-                      ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
-                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  <CreditCard className="w-5 h-5" />
-                  <span className="text-xs">Cartão</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* UNIÃO 7 PAY SECTION */}
-          {paymentMethod === 'uniaopay' && (
-            <div className="p-4 bg-gradient-to-b from-pink-50/40 to-slate-50 border border-pink-200 rounded-2xl space-y-3.5">
+        return (
+          <div className="space-y-4">
+            {/* Value Summary Card (Exact Model Chosen by Page Creator) */}
+            <div className="p-4 rounded-2xl border border-gray-200/90 bg-gray-50/70 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-[#E61E4D]" />
-                  União 7 Pay Gateway Oficial
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                  {isSplitPayment ? 'Taxa de Reserva Online' : 'Total da Estadia'}
                 </span>
-                <span className="text-xs font-bold text-[#E61E4D] font-mono">
-                  R$ {onlineChargeAmount.toLocaleString('pt-BR')}
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>{activeProviderName} · Tempo real</span>
                 </span>
               </div>
 
-              {uniaoPayLoading ? (
-                <div className="py-8 flex flex-col items-center justify-center space-y-2">
-                  <div className="w-7 h-7 border-3 border-[#E61E4D] border-t-transparent rounded-full animate-spin" />
-                  <span className="text-xs font-medium text-gray-600">
-                    Gerando QR Code PIX na União 7 Pay...
+              <div className="flex items-baseline justify-between">
+                <div className="text-2xl font-extrabold text-gray-900 font-mono">
+                  R$ {onlineChargeAmount.toLocaleString('pt-BR')}
+                </div>
+                <div className="text-xs text-gray-500">
+                  {nights} {nights === 1 ? 'noite' : 'noites'} · {guestsCount} {guestsCount === 1 ? 'hóspede' : 'hóspedes'}
+                </div>
+              </div>
+
+              {isSplitPayment && (
+                <div className="pt-2 border-t border-gray-200/80 flex items-center justify-between text-xs">
+                  <span className="text-emerald-700 font-semibold">
+                    Restante no check-in (no local):
                   </span>
+                  <span className="font-mono font-bold text-emerald-800">
+                    R$ {dueAtPropertyAmount.toLocaleString('pt-BR')}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Clean QR Code Card */}
+            <div className="p-5 rounded-2xl border border-gray-200/90 bg-white shadow-xs space-y-4">
+              {pixGenerating ? (
+                <div className="py-10 flex flex-col items-center justify-center space-y-3">
+                  <div className="w-8 h-8 border-3 border-[#E61E4D] border-t-transparent rounded-full animate-spin" />
+                  <span className="text-xs font-semibold text-gray-600">
+                    Gerando QR Code PIX seguro...
+                  </span>
+                </div>
+              ) : pixError ? (
+                <div className="py-6 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                    <AlertCircle className="w-5 h-5" />
+                  </div>
+                  <p className="text-xs font-medium text-gray-600 max-w-xs mx-auto">{pixError}</p>
+                  <button
+                    type="button"
+                    onClick={generateActivePixWithFailover}
+                    className="px-5 py-2.5 rounded-full bg-[#222222] hover:bg-black text-white text-xs font-bold cursor-pointer"
+                  >
+                    Tentar Novamente
+                  </button>
                 </div>
               ) : (
                 <>
-                  {/* Transaction ID Pill */}
-                  <div className="flex items-center justify-between text-[11px] text-gray-500 bg-white p-2 rounded-lg border border-gray-200">
-                    <span>ID da Transação:</span>
-                    <strong className="font-mono text-gray-800">
-                      {uniaoPayData?.transaction_id || `up_tx_${bookingId || '1020'}`}
-                    </strong>
-                  </div>
-
-                  {/* QR Code display */}
-                  <div className="flex flex-col items-center justify-center p-3 bg-white rounded-xl border border-gray-200">
-                    {uniaoPayData?.qr_base64 ? (
-                      <img
-                        src={uniaoPayData.qr_base64}
-                        alt="QR Code União 7 Pay"
-                        className="w-44 h-44 object-contain rounded"
-                      />
+                  <div className="flex flex-col items-center justify-center">
+                    {qrImageSrc ? (
+                      <div className="p-3 bg-white rounded-2xl border border-gray-200 shadow-xs">
+                        <img
+                          src={qrImageSrc}
+                          alt="QR Code PIX"
+                          className="w-48 h-48 object-contain rounded-lg"
+                        />
+                      </div>
                     ) : (
-                      <div className="w-44 h-44 border-2 border-dashed border-[#E61E4D]/40 rounded-xl flex flex-col items-center justify-center p-3 text-center bg-pink-50/30">
-                        <QrCode className="w-16 h-16 text-[#E61E4D] mb-1" />
-                        <span className="text-[11px] font-bold text-gray-900">QR Code PIX Ativo</span>
-                        <span className="text-[10px] text-gray-500">Escaneie pelo app do banco</span>
+                      <div className="w-48 h-48 border-2 border-dashed border-gray-200 rounded-2xl flex flex-col items-center justify-center p-4 text-center bg-gray-50">
+                        <QrCode className="w-14 h-14 text-[#E61E4D] mb-2" />
+                        <span className="text-xs font-bold text-gray-800">PIX Pronto</span>
                       </div>
                     )}
-
-                    <span className="text-[11px] text-gray-400 mt-2">
-                      Tempo de expiração: 30 minutos
+                    <span className="text-[11px] font-medium text-gray-500 mt-2.5">
+                      Escaneie o QR Code no app do seu banco
                     </span>
                   </div>
 
-                  {/* PIX Copia e Cola Box */}
-                  <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-1.5">
-                    <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
-                      PIX Copia e Cola União 7 Pay:
-                    </div>
-                    <div className="font-mono text-[11px] text-gray-800 break-all p-2 bg-gray-50 rounded-lg max-h-16 overflow-y-auto">
-                      {uniaoPayData?.pix_code ||
-                        uniaoPayData?.payment?.pix_copia_cola ||
-                        '00020126580014br.gov.bcb.pix0136up_tx_r1_98765432152040000530398654050.005802BR5915UNIAO 7 PAY'}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyPixCode(
-                          uniaoPayData?.pix_code ||
-                            uniaoPayData?.payment?.pix_copia_cola ||
-                            '00020126...'
-                        )
-                      }
-                      className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedCode ? 'Código PIX Copiado!' : 'Copiar Código PIX'}</span>
-                    </button>
-                  </div>
-
-                  <p className="text-[11px] text-gray-600 leading-relaxed text-center">
-                    Após realizar a transferência no seu banco, o sistema reconhece o pagamento via webhook e desbloqueia o voucher com a senha da fechadura eletrônica.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* ELITE PAY SECTION */}
-          {paymentMethod === 'elitepay' && (
-            <div className="p-4 bg-gradient-to-b from-indigo-50/50 to-slate-50 border border-indigo-200 rounded-2xl space-y-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-indigo-600" />
-                  Elite Pay Gateway PIX
-                </span>
-                <span className="text-xs font-bold text-indigo-600 font-mono">
-                  R$ {onlineChargeAmount.toLocaleString('pt-BR')}
-                </span>
-              </div>
-
-              {elitePayLoading ? (
-                <div className="py-8 flex flex-col items-center justify-center space-y-2">
-                  <div className="w-7 h-7 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-                  <span className="text-xs font-medium text-gray-600">
-                    Gerando QR Code PIX na Elite Pay...
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between text-[11px] text-gray-500 bg-white p-2 rounded-lg border border-gray-200">
-                    <span>ID da Transação:</span>
-                    <strong className="font-mono text-gray-800">
-                      {elitePayData?.transaction_id || `ep_tx_${bookingId || '1020'}`}
-                    </strong>
-                  </div>
-
-                  <div className="flex flex-col items-center justify-center p-3 bg-white rounded-xl border border-gray-200">
-                    {elitePayData?.qr_base64 ? (
-                      <img
-                        src={elitePayData.qr_base64}
-                        alt="QR Code Elite Pay"
-                        className="w-44 h-44 object-contain rounded"
-                      />
-                    ) : (
-                      <div className="w-44 h-44 border-2 border-dashed border-indigo-400/50 rounded-xl flex flex-col items-center justify-center p-3 text-center bg-indigo-50/30">
-                        <QrCode className="w-16 h-16 text-indigo-600 mb-1" />
-                        <span className="text-[11px] font-bold text-gray-900">QR Code Elite Pay</span>
-                        <span className="text-[10px] text-gray-500">Escaneie pelo app do banco</span>
+                  {activePixCode && (
+                    <div className="space-y-2.5 pt-2 border-t border-gray-100">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                        PIX Copia e Cola
                       </div>
-                    )}
-
-                    <span className="text-[11px] text-gray-400 mt-2">
-                      Tempo de expiração: 30 minutos
-                    </span>
-                  </div>
-
-                  <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-1.5">
-                    <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
-                      PIX Copia e Cola Elite Pay:
+                      <div className="font-mono text-[11px] text-gray-700 break-all p-2.5 bg-gray-50 border border-gray-200/80 rounded-xl max-h-16 overflow-y-auto select-all">
+                        {activePixCode}
+                      </div>
+                      <button
+                        type="button"
+                        data-allow-copy="true"
+                        onClick={() => copyPixCode(activePixCode)}
+                        className="w-full py-2.5 bg-[#222222] hover:bg-black text-white rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedCode ? 'Código PIX Copiado!' : 'Copiar Código PIX'}</span>
+                      </button>
                     </div>
-                    <div className="font-mono text-[11px] text-gray-800 break-all p-2 bg-gray-50 rounded-lg max-h-16 overflow-y-auto">
-                      {elitePayData?.pix_code || 'Gerando código EMV PIX Elite Pay...'}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => copyPixCode(elitePayData?.pix_code || '')}
-                      className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedCode ? 'Código PIX Copiado!' : 'Copiar Código PIX'}</span>
-                    </button>
-                  </div>
-
-                  <p className="text-[11px] text-gray-600 leading-relaxed text-center">
-                    Após realizar a transferência via Elite Pay, o sistema confirma o pagamento via webhook e libera o seu voucher automaticamente.
-                  </p>
+                  )}
                 </>
               )}
             </div>
-          )}
 
-          {/* SYNCPAY SECTION */}
-          {paymentMethod === 'syncpay' && (
-            <div className="p-4 bg-gradient-to-b from-cyan-50/50 to-slate-50 border border-cyan-200 rounded-2xl space-y-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-cyan-600" />
-                  SyncPay Gateway PIX
-                </span>
-                <span className="text-xs font-bold text-cyan-600 font-mono">
-                  R$ {onlineChargeAmount.toLocaleString('pt-BR')}
-                </span>
-              </div>
-
-              {syncPayLoading ? (
-                <div className="py-8 flex flex-col items-center justify-center space-y-2">
-                  <div className="w-7 h-7 border-3 border-cyan-600 border-t-transparent rounded-full animate-spin" />
-                  <span className="text-xs font-medium text-gray-600">
-                    Gerando cobrança PIX na SyncPay...
-                  </span>
-                </div>
+            <button
+              type="button"
+              disabled={isSubmitting || pixGenerating || Boolean(pixError)}
+              onClick={handleConfirmPayment}
+              className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-full shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmitting ? (
+                <span>Confirmando...</span>
               ) : (
                 <>
-                  <div className="flex items-center justify-between text-[11px] text-gray-500 bg-white p-2 rounded-lg border border-gray-200">
-                    <span>Identificador:</span>
-                    <strong className="font-mono text-gray-800">
-                      {syncPayData?.transaction_id || `sp_tx_${bookingId || '1020'}`}
-                    </strong>
-                  </div>
-
-                  <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-1.5">
-                    <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
-                      PIX Copia e Cola SyncPay:
-                    </div>
-                    <div className="font-mono text-[11px] text-gray-800 break-all p-2 bg-gray-50 rounded-lg max-h-20 overflow-y-auto">
-                      {syncPayData?.pix_code || 'Gerando código PIX SyncPay...'}
-                    </div>
-
-                    <button
-                      type="button"
-                      data-allow-copy="true"
-                      onClick={() => copyPixCode(syncPayData?.pix_code || '')}
-                      className="w-full py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedCode ? 'Código PIX Copiado!' : 'Copiar Código PIX'}</span>
-                    </button>
-                  </div>
-
-                  <p className="text-[11px] text-gray-600 leading-relaxed text-center">
-                    Após realizar o pagamento via SyncPay, o sistema confirma automaticamente via webhook e libera o voucher com a senha de acesso.
-                  </p>
+                  <span>Confirmar e Pagar</span>
+                  <CheckCircle2 className="w-5 h-5" />
                 </>
               )}
-            </div>
-          )}
-
-          {/* Standard PIX Section */}
-          {paymentMethod === 'pix' && (
-            <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
-                  <QrCode className="w-4 h-4 text-emerald-700" />
-                  Chave PIX Manual
-                </span>
-                <span className="text-xs font-bold text-[#E61E4D]">
-                  Total agora: R$ {onlineChargeAmount.toLocaleString('pt-BR')}
-                </span>
-              </div>
-
-              <div className="p-2.5 bg-white border border-emerald-300 rounded-xl flex items-center justify-between gap-2">
-                <div className="truncate">
-                  <div className="text-[10px] text-gray-400 uppercase font-semibold">
-                    Chave ({paymentSettings.pix.keyType.toUpperCase()}):
-                  </div>
-                  <div className="font-mono text-xs font-bold text-gray-900 truncate">
-                    {paymentSettings.pix.pixKey}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(paymentSettings.pix.pixKey);
-                    setCopiedKey(true);
-                    setTimeout(() => setCopiedKey(false), 2000);
-                  }}
-                  className="px-2.5 py-1.5 bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shrink-0"
-                >
-                  {copiedKey ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedKey ? 'Copiado!' : 'Copiar'}</span>
-                </button>
-              </div>
-
-              <div className="text-xs text-gray-600">
-                <strong>Beneficiário:</strong> {paymentSettings.pix.beneficiaryName} · {paymentSettings.pix.city}
-              </div>
-            </div>
-          )}
-
-          {/* Card Section */}
-          {paymentMethod === 'cartao' && (
-            <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
-              <label className="block text-xs font-bold text-gray-700 uppercase">
-                Selecione o Parcelamento:
-              </label>
-              <CustomSelect
-                value={String(installments)}
-                onChange={(val) => setInstallments(Number(val))}
-                options={Array.from({ length: paymentSettings.creditCard.maxInstallments }).map((_, idx) => {
-                  const num = idx + 1;
-                  const parcelValue = onlineChargeAmount / num;
-                  const isFree = num <= paymentSettings.creditCard.interestFreeInstallments;
-                  return {
-                    value: String(num),
-                    label: `${num}x de R$ ${parcelValue.toFixed(2).replace('.', ',')} ${isFree ? '(Sem juros)' : ''}`,
-                  };
-                })}
-              />
-            </div>
-          )}
-
-          {/* Receipt Upload (Opcional ou Obrigatório) */}
-          <div className="p-4 bg-slate-50 border border-dashed border-slate-300 rounded-2xl space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
-                <Upload className="w-4 h-4 text-[#E61E4D]" />
-                Comprovante de Pagamento
-              </label>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  paymentSettings.requireReceipt && paymentMethod !== 'uniaopay'
-                    ? 'bg-pink-100 text-[#E61E4D]'
-                    : 'bg-slate-200/70 text-gray-500'
-                }`}
-              >
-                {paymentMethod === 'uniaopay'
-                  ? 'Automático via Webhook (Opcional)'
-                  : paymentSettings.requireReceipt
-                  ? 'Obrigatório'
-                  : 'Opcional'}
-              </span>
-            </div>
-
-            {receiptImage ? (
-              <div className="relative rounded-xl overflow-hidden border border-gray-200 max-h-40 bg-white flex items-center justify-center p-2">
-                <img src={receiptImage} alt="Comprovante" className="max-h-36 object-contain rounded" />
-                <button
-                  type="button"
-                  onClick={() => setReceiptImage(null)}
-                  className="absolute top-2 right-2 p-1 bg-red-600 text-white rounded-full text-xs shadow-md"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <label className="flex flex-col items-center justify-center py-4 px-3 border border-dashed border-gray-300 rounded-xl cursor-pointer hover:bg-white transition-colors bg-white/50">
-                <Upload className="w-6 h-6 text-gray-400 mb-1" />
-                <span className="text-xs font-bold text-gray-700">Anexar comprovante de pagamento</span>
-                <span className="text-[10px] text-gray-400">PNG, JPG ou PDF</span>
-                <input type="file" accept="image/*,.pdf" onChange={handleReceiptUpload} className="hidden" />
-              </label>
-            )}
+            </button>
           </div>
-
-          <button
-            type="button"
-            disabled={
-              isSubmitting ||
-              (paymentSettings.requireReceipt && paymentMethod !== 'uniaopay' && !receiptImage)
-            }
-            onClick={handleConfirmPayment}
-            className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-full shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isSubmitting ? (
-              <span>Confirmando...</span>
-            ) : (
-              <>
-                <span>Confirmar e Pagar</span>
-                <CheckCircle2 className="w-5 h-5" />
-              </>
-            )}
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* =========================================================================
           STEP 4: CONFIRMATION & VOUCHER
