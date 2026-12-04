@@ -305,8 +305,8 @@ function AppContent() {
                 <p className="text-xs text-slate-400 leading-relaxed max-w-xs">
                   {blockedSlugMessage}
                 </p>
-                <div className="text-[11px] font-mono text-slate-500 pt-2">
-                  HostSmart · Acesso Blindado
+                <div className="text-[11px] text-slate-500 pt-2">
+                  Verifique o endereço com o anfitrião.
                 </div>
               </div>
             ) : !selectedHouse ? (

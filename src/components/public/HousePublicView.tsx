@@ -224,8 +224,13 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
     if (!isDraggingPhoto.current || !carouselRef.current) return;
     isDraggingPhoto.current = false;
     const width = carouselRef.current.clientWidth || 1;
-    const idx = Math.round(carouselRef.current.scrollLeft / width);
-    scrollToPhoto(idx);
+    const currentOffset = carouselRef.current.scrollLeft - activePhotoIndex * width;
+    if (Math.abs(currentOffset) > 36) {
+      const targetIdx = currentOffset > 0 ? activePhotoIndex + 1 : activePhotoIndex - 1;
+      scrollToPhoto(Math.max(0, Math.min(images.length - 1, targetIdx)));
+    } else {
+      scrollToPhoto(activePhotoIndex);
+    }
   };
 
   const handleShare = () => {
@@ -768,13 +773,16 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
             <div className="flex items-center justify-between mb-3.5">
               <h3 className="text-[19px] font-bold text-gray-900">Onde você vai dormir</h3>
               {safeSpecs.bedrooms > 1 && (
-                <span className="text-[11px] font-medium text-gray-400">Arraste →</span>
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-gray-400">
+                  <span>Deslize</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
               )}
             </div>
             <div
               ref={bedroomsStripRef}
               {...bedroomsDragHandlers}
-              className="flex gap-3 overflow-x-auto snap-x snap-mandatory touch-pan-x pb-2 scrollbar-none cursor-grab active:cursor-grabbing select-none"
+              className="flex gap-3 overflow-x-auto snap-x snap-proximity touch-pan-x pb-2 scrollbar-none cursor-grab active:cursor-grabbing select-none"
             >
               {Array.from({ length: Math.max(1, safeSpecs.bedrooms || 1) }).map((_, idx) => {
                 const roomImg = images[(idx + 1) % images.length] || images[0];
@@ -1067,7 +1075,10 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                 </span>
               </div>
               {(house.reviews || []).length > 1 && (
-                <span className="text-[11px] font-medium text-gray-400 shrink-0">Arraste →</span>
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-gray-400 shrink-0">
+                  <span>Deslize</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
               )}
             </div>
 
@@ -1075,7 +1086,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               <div
                 ref={reviewsStripRef}
                 {...reviewsDragHandlers}
-                className="flex gap-4 overflow-x-auto snap-x snap-mandatory touch-pan-x pb-2 scrollbar-none cursor-grab active:cursor-grabbing select-none"
+                className="flex gap-4 overflow-x-auto snap-x snap-proximity touch-pan-x pb-2 scrollbar-none cursor-grab active:cursor-grabbing select-none"
               >
                 {(house.reviews || []).map((rev) => (
                   <div

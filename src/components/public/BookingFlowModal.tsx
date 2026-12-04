@@ -193,6 +193,9 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(defaultPaymentMethod);
   const [receiptImage, setReceiptImage] = useState<string | null>(initialBooking?.payment.receiptUrl || null);
+  const [receiptMeta, setReceiptMeta] = useState<{ name: string; sizeLabel: string; mime: string } | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [showPdfPreview, setShowPdfPreview] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -791,14 +794,56 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     }
   };
 
-  const handleReceiptUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setReceiptImage(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    setReceiptError(null);
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
+    if (!allowedTypes.includes(file.type.toLowerCase()) && !/\.(png|jpe?g|webp|pdf)$/i.test(file.name)) {
+      setReceiptError('Formato inválido. Envie apenas imagem (PNG, JPG, WEBP) ou PDF.');
+      return;
+    }
+
+    if (file.size < 128 || file.size > 8 * 1024 * 1024) {
+      setReceiptError('O arquivo deve ter entre 1 KB e 8 MB.');
+      return;
+    }
+
+    try {
+      const headerBytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      const isPng =
+        headerBytes[0] === 0x89 && headerBytes[1] === 0x50 && headerBytes[2] === 0x4e && headerBytes[3] === 0x47;
+      const isJpeg = headerBytes[0] === 0xff && headerBytes[1] === 0xd8 && headerBytes[2] === 0xff;
+      const isWebp =
+        headerBytes[0] === 0x52 && headerBytes[1] === 0x49 && headerBytes[2] === 0x46 && headerBytes[3] === 0x46;
+      const isPdf =
+        headerBytes[0] === 0x25 && headerBytes[1] === 0x50 && headerBytes[2] === 0x44 && headerBytes[3] === 0x46;
+
+      if (!isPng && !isJpeg && !isWebp && !isPdf) {
+        setReceiptError('Arquivo corrompido ou assinatura inválida. Envie uma imagem ou PDF válido.');
+        return;
+      }
+
+      const sizeLabel =
+        file.size >= 1024 * 1024
+          ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+          : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setReceiptImage(reader.result as string);
+        setReceiptMeta({
+          name: file.name,
+          sizeLabel,
+          mime: isPdf ? 'application/pdf' : file.type || 'image/png',
+        });
+        setShowPdfPreview(false);
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      setReceiptError('Não foi possível ler o arquivo selecionado.');
+    }
   };
 
   const handleConfirmPayment = async () => {
@@ -1445,14 +1490,8 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
               (activePixCode
                 ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(activePixCode)}`
                 : '');
-        const activeProviderName =
-          paymentMethod === 'uniaopay'
-            ? 'União 7 Pay'
-            : paymentMethod === 'elitepay'
-            ? 'Elite PAYbr'
-            : paymentMethod === 'syncpay'
-            ? 'SyncPay'
-            : 'PIX Direto';
+        const isManualFallbackMode = paymentMethod === 'pix';
+        const activeProviderName = 'PIX Instantâneo';
 
         return (
           <div className="space-y-4">
@@ -1464,7 +1503,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>{awaitingManualPix && !activePixCode ? 'Preparando PIX' : `${activeProviderName} · Tempo real`}</span>
+                  <span>{awaitingManualPix && !activePixCode ? 'Preparando PIX' : `${activeProviderName} · Seguro`}</span>
                 </span>
               </div>
 
@@ -1564,9 +1603,118 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
               )}
             </div>
 
+            {/* Receipt Upload: Shown ONLY when all payment APIs are offline (Manual PIX fallback) */}
+            {isManualFallbackMode && Boolean(activePixCode) && !pixGenerating && (
+              <div className="p-4 rounded-2xl border border-dashed border-gray-300 bg-gray-50/70 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-gray-900">
+                    <Upload className="w-4 h-4 text-[#E61E4D]" />
+                    <span>Comprovante de Pagamento</span>
+                  </div>
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-pink-100 text-[#E61E4D]">
+                    Obrigatório
+                  </span>
+                </div>
+
+                {receiptError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{receiptError}</span>
+                  </div>
+                )}
+
+                {receiptImage ? (
+                  <div className="rounded-2xl border border-emerald-200 bg-white p-3 space-y-2.5 shadow-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                          {receiptMeta?.mime === 'application/pdf' ? (
+                            <FileText className="w-4 h-4" />
+                          ) : (
+                            <CheckCircle2 className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-gray-900 truncate">
+                            {receiptMeta?.name || 'Comprovante anexado'}
+                          </div>
+                          <div className="text-[10px] font-semibold text-emerald-700">
+                            Arquivo validado {receiptMeta?.sizeLabel ? `· ${receiptMeta.sizeLabel}` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {receiptMeta?.mime === 'application/pdf' && (
+                          <button
+                            type="button"
+                            onClick={() => setShowPdfPreview((v) => !v)}
+                            className="px-2.5 py-1 rounded-full bg-gray-100 hover:bg-gray-200 text-[11px] font-bold text-gray-800 cursor-pointer"
+                          >
+                            {showPdfPreview ? 'Ocultar PDF' : 'Visualizar'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReceiptImage(null);
+                            setReceiptMeta(null);
+                            setReceiptError(null);
+                            setShowPdfPreview(false);
+                          }}
+                          className="w-7 h-7 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center cursor-pointer"
+                          title="Remover comprovante"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {receiptMeta?.mime === 'application/pdf' ? (
+                      showPdfPreview && (
+                        <iframe
+                          title="Preview do Comprovante PDF"
+                          src={receiptImage}
+                          className="w-full h-56 rounded-xl border border-gray-200 bg-gray-50"
+                        />
+                      )
+                    ) : (
+                      <div className="rounded-xl overflow-hidden border border-gray-200 bg-gray-50 flex items-center justify-center max-h-48">
+                        <img
+                          src={receiptImage}
+                          alt="Preview do Comprovante"
+                          className="max-h-44 object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center justify-center py-5 px-4 border border-dashed border-gray-300 rounded-2xl cursor-pointer hover:bg-white transition-colors bg-white/60">
+                    <div className="w-10 h-10 rounded-full bg-pink-50 text-[#E61E4D] flex items-center justify-center mb-2">
+                      <Upload className="w-5 h-5" />
+                    </div>
+                    <span className="text-xs font-bold text-gray-800">Enviar comprovante de pagamento</span>
+                    <span className="text-[11px] text-gray-500 mt-0.5">Imagem (PNG, JPG, WEBP) ou PDF até 8 MB</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
+                      onChange={handleReceiptUpload}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
-              disabled={isSubmitting || pixGenerating || (awaitingManualPix && !activePixCode) || Boolean(pixError)}
+              disabled={
+                isSubmitting ||
+                pixGenerating ||
+                (awaitingManualPix && !activePixCode) ||
+                (isManualFallbackMode && Boolean(activePixCode) && !receiptImage) ||
+                Boolean(pixError)
+              }
               onClick={handleConfirmPayment}
               className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-full shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >

@@ -155,7 +155,7 @@ export const CreatorPortal: React.FC = () => {
               Portal do Criador de Hospedagens
             </h1>
             <p className="text-[11px] text-slate-400 truncate">
-              Ambiente blindado & sincronizado ao vivo com o Admin Supremo
+              Painel de hospedagens sincronizado em tempo real
             </p>
           </div>
         </div>
