@@ -89,7 +89,9 @@ interface AppContextType {
   sendManualPixToLiveSession: (sessionId: string, pixCode: string, sentBy?: string) => void;
   removeLiveLeadSession: (sessionId: string) => void;
   upsertLeadAccount: (data: {
+    id?: string;
     fullName: string;
+    avatarUrl?: string;
     cpf: string;
     whatsapp: string;
     email: string;
@@ -1124,7 +1126,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const upsertLeadAccount = useCallback(
     (data: {
+      id?: string;
       fullName: string;
+      avatarUrl?: string;
       cpf: string;
       whatsapp: string;
       email: string;
@@ -1145,6 +1149,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const existing = leadAccounts.find(
         (a) =>
+          (data.id && a.id === data.id) ||
           (normCpf && a.cpf.replace(/\D/g, '') === normCpf) ||
           (normEmail && a.email.trim().toLowerCase() === normEmail) ||
           (normWa && a.whatsapp.replace(/\D/g, '') === normWa)
@@ -1154,6 +1159,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? {
             ...existing,
             fullName: data.fullName.trim() || existing.fullName,
+            avatarUrl: data.avatarUrl !== undefined ? data.avatarUrl : existing.avatarUrl,
             cpf: data.cpf.trim() || existing.cpf,
             whatsapp: data.whatsapp.trim() || existing.whatsapp,
             email: data.email.trim() || existing.email,
@@ -1174,6 +1180,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         : {
             id: `lead-acc-${Date.now()}`,
             fullName: data.fullName.trim(),
+            avatarUrl: data.avatarUrl,
             cpf: data.cpf.trim(),
             whatsapp: data.whatsapp.trim(),
             email: data.email.trim(),

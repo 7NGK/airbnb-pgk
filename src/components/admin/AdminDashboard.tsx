@@ -1404,26 +1404,55 @@ export const AdminDashboard: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {leadAccounts.map((acc) => (
-                      <div
-                        key={acc.id}
-                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <strong className="text-slate-900 dark:text-white truncate">{acc.fullName}</strong>
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-bold text-[10px] shrink-0">
-                            {acc.bookingIds.length} reserva(s)
-                          </span>
+                    {leadAccounts.map((acc) => {
+                      const entryDate = new Date(acc.creatorRequestedAt || acc.createdAt);
+                      const formattedEntry = Number.isFinite(entryDate.getTime())
+                        ? entryDate.toLocaleDateString('pt-BR') +
+                          ' às ' +
+                          entryDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                        : '';
+                      const isPanelUser = Boolean(acc.creatorStatus && acc.creatorStatus !== 'none');
+                      return (
+                        <div
+                          key={acc.id}
+                          className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
+                            }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {acc.avatarUrl ? (
+                                <img
+                                  src={acc.avatarUrl}
+                                  alt={acc.fullName}
+                                  className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-700"
+                                />
+                              ) : (
+                                <span className="w-7 h-7 rounded-full bg-[#E61E4D]/15 text-[#E61E4D] flex items-center justify-center text-[11px] font-extrabold shrink-0">
+                                  {(acc.fullName || 'U').slice(0, 1).toUpperCase()}
+                                </span>
+                              )}
+                              <strong className="text-slate-900 dark:text-white truncate">{acc.fullName}</strong>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-bold text-[10px] shrink-0">
+                              {acc.bookingIds.length} reserva(s)
+                            </span>
+                          </div>
+                          {!isPanelUser && (acc.whatsapp || acc.cpf) && (
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                              {[acc.whatsapp, acc.cpf ? `CPF ${acc.cpf}` : ''].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
+                          {formattedEntry && (
+                            <div className="text-[11px] text-slate-400 truncate">
+                              Entrou em {formattedEntry}
+                            </div>
+                          )}
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {acc.email} {acc.city ? `· ${acc.city}/${acc.state}` : ''}
+                          </div>
                         </div>
-                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                          {acc.whatsapp} · CPF {acc.cpf}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {acc.email} {acc.city ? `· ${acc.city}/${acc.state}` : ''}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1934,6 +1963,17 @@ export const AdminDashboard: React.FC = () => {
                                 </div>
                               ) : (
                                 <>
+                                  {acc.avatarUrl ? (
+                                    <img
+                                      src={acc.avatarUrl}
+                                      alt={acc.fullName}
+                                      className="w-8 h-8 rounded-full object-cover shrink-0 border border-slate-700"
+                                    />
+                                  ) : (
+                                    <span className="w-8 h-8 rounded-full bg-[#E61E4D]/15 text-[#E61E4D] flex items-center justify-center text-xs font-extrabold shrink-0">
+                                      {(acc.fullName || 'U').slice(0, 1).toUpperCase()}
+                                    </span>
+                                  )}
                                   <strong className="text-sm font-bold text-slate-900 dark:text-white">
                                     {acc.fullName}
                                   </strong>
@@ -1973,7 +2013,16 @@ export const AdminDashboard: React.FC = () => {
                             <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
                               {acc.email && <span>{acc.email}</span>}
                               {acc.whatsapp && <span className="font-mono">{acc.whatsapp}</span>}
-                              {acc.cpf && <span className="font-mono">CPF {acc.cpf}</span>}
+                              {(() => {
+                                const dt = new Date(acc.creatorRequestedAt || acc.createdAt);
+                                if (!Number.isFinite(dt.getTime())) return null;
+                                return (
+                                  <span>
+                                    Entrou em {dt.toLocaleDateString('pt-BR')} às{' '}
+                                    {dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                );
+                              })()}
                             </div>
 
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">

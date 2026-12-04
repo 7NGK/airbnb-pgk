@@ -54,8 +54,9 @@ export const CreatorPortal: React.FC = () => {
   } = useApp();
   usePageShield(true);
 
-  // Simple identification label (optional, no registration form)
+  // Simple identification label + custom avatar/GIF
   const [displayAlias, setDisplayAlias] = useState('');
+  const [avatarDraft, setAvatarDraft] = useState('');
 
   // Creator workspace state
   const [editingHouse, setEditingHouse] = useState<HouseListing | null | 'new'>(null);
@@ -81,12 +82,44 @@ export const CreatorPortal: React.FC = () => {
     setTimeout(() => setToast(null), 2800);
   };
 
+  const handleAvatarFileSelect = (e: React.ChangeEvent<HTMLInputElement>, updateExisting = false) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Selecione uma imagem ou GIF válido (PNG, JPG, WEBP ou GIF).');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      showToast('O avatar deve ter no máximo 4 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = reader.result as string;
+      if (updateExisting && currentLeadAccount) {
+        upsertLeadAccount({
+          id: currentLeadAccount.id,
+          fullName: currentLeadAccount.fullName,
+          avatarUrl: dataUrl,
+          cpf: currentLeadAccount.cpf || '',
+          whatsapp: currentLeadAccount.whatsapp || '',
+          email: currentLeadAccount.email || '',
+        });
+        showToast('Avatar atualizado e sincronizado!');
+      } else {
+        setAvatarDraft(dataUrl);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleDirectPermissionRequest = (e: React.FormEvent) => {
     e.preventDefault();
     const randomCode = Math.floor(1000 + Math.random() * 9000);
     const chosenName = displayAlias.trim() || `Novo Lead #${randomCode}`;
     const acc = upsertLeadAccount({
       fullName: chosenName,
+      avatarUrl: avatarDraft.trim() || undefined,
       cpf: '',
       whatsapp: '',
       email: `lead-${Date.now().toString(36)}@acesso.local`,
@@ -176,9 +209,29 @@ export const CreatorPortal: React.FC = () => {
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Sincronizar</span>
             </button>
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200">
+            <label
+              className="hidden sm:inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer hover:border-[#E61E4D]/60 transition-colors"
+              title="Alterar avatar (Foto ou GIF)"
+            >
+              {currentLeadAccount.avatarUrl ? (
+                <img
+                  src={currentLeadAccount.avatarUrl}
+                  alt={currentLeadAccount.fullName}
+                  className="w-6 h-6 rounded-full object-cover bg-slate-900"
+                />
+              ) : (
+                <span className="w-6 h-6 rounded-full bg-[#E61E4D]/20 text-[#E61E4D] flex items-center justify-center text-[11px] font-extrabold">
+                  {(currentLeadAccount.fullName || 'U').slice(0, 1).toUpperCase()}
+                </span>
+              )}
               <span>{currentLeadAccount.fullName}</span>
-            </span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={(e) => handleAvatarFileSelect(e, true)}
+                className="hidden"
+              />
+            </label>
             <button
               type="button"
               onClick={logoutLeadAccount}
@@ -252,6 +305,44 @@ export const CreatorPortal: React.FC = () => {
             </div>
 
             <form onSubmit={handleDirectPermissionRequest} className="space-y-4">
+              {/* Avatar / Foto / GIF customizado */}
+              <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row items-center gap-3.5">
+                <div className="w-14 h-14 rounded-full bg-slate-800 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                  {avatarDraft.trim() ? (
+                    <img
+                      src={avatarDraft.trim()}
+                      alt="Preview do Avatar"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-6 h-6 text-slate-500" />
+                  )}
+                </div>
+                <div className="flex-1 w-full space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                      Avatar (Foto ou GIF opcional)
+                    </span>
+                    <label className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-white cursor-pointer">
+                      <span>Enviar Foto / GIF</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={(e) => handleAvatarFileSelect(e, false)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="url"
+                    value={avatarDraft.startsWith('data:') ? '' : avatarDraft}
+                    onChange={(e) => setAvatarDraft(e.target.value)}
+                    placeholder="Ou cole a URL de uma foto / GIF..."
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-[11px] text-white placeholder:text-slate-500 outline-none focus:border-[#E61E4D]"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                   Como deseja ser identificado? (opcional)

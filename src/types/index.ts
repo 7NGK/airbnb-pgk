@@ -336,6 +336,7 @@ export interface LiveLeadSession {
 export interface LeadAccount {
   id: string;
   fullName: string;
+  avatarUrl?: string;
   cpf: string;
   whatsapp: string;
   email: string;
