@@ -201,6 +201,7 @@ export const AdminDashboard: React.FC = () => {
   const [profileFilter, setProfileFilter] = useState<'todos' | CreatorPermissionStatus>('todos');
   const [profileSearch, setProfileSearch] = useState('');
   const [expandedProfileId, setExpandedProfileId] = useState<string | null>(null);
+  const [expandedManagerRefsId, setExpandedManagerRefsId] = useState<string | null>(null);
   const [showNewProfileForm, setShowNewProfileForm] = useState(false);
   const [newProfileName, setNewProfileName] = useState('');
   const [newProfileCpf, setNewProfileCpf] = useState('');
@@ -1920,8 +1921,12 @@ export const AdminDashboard: React.FC = () => {
                       .filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago')
                       .reduce((sum, l) => sum + l.pricing.total, 0);
                     const profileViews = profileHouses.reduce((sum, h) => sum + (h.metrics?.views || 0), 0);
-                    const referredUsers = leadAccounts.filter((u) => u.referredByProfileId === acc.id);
+                    const referredUsers = leadAccounts.filter(
+                      (u) => u.id !== acc.id && (u.referredByProfileId === acc.id || u.approvedByProfileId === acc.id)
+                    );
                     const isExpanded = expandedProfileId === acc.id;
+                    const isManagerExpanded = expandedManagerRefsId === acc.id;
+                    const canExpandRefs = isManager || referredUsers.length > 0;
 
                     return (
                       <div
@@ -1929,7 +1934,16 @@ export const AdminDashboard: React.FC = () => {
                         className={`rounded-2xl border overflow-hidden transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
                           }`}
                       >
-                        <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div
+                          onClick={() => {
+                            if (canExpandRefs) {
+                              setExpandedManagerRefsId(isManagerExpanded ? null : acc.id);
+                            }
+                          }}
+                          className={`p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                            canExpandRefs ? 'cursor-pointer hover:bg-slate-500/5 transition-colors' : ''
+                          }`}
+                        >
                           <div className="space-y-1.5 min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               {renamingProfileId === acc.id ? (
@@ -2020,7 +2034,10 @@ export const AdminDashboard: React.FC = () => {
                               {status === 'approved' && isManager && (
                                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-500/15 text-indigo-400 inline-flex items-center gap-1">
                                   <Award className="w-3 h-3" />
-                                  Gestor (Aprova Usuários)
+                                  Gestor ({referredUsers.length} {referredUsers.length === 1 ? 'permitido' : 'permitidos'})
+                                  <ChevronRight
+                                    className={`w-3 h-3 transition-transform ${isManagerExpanded ? 'rotate-90' : ''}`}
+                                  />
                                 </span>
                               )}
                               {acc.affiliateCode && (
@@ -2097,7 +2114,10 @@ export const AdminDashboard: React.FC = () => {
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <div
+                            className="flex flex-wrap items-center gap-2 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             {status !== 'approved' && (
                               <button
                                 type="button"
@@ -2218,6 +2238,137 @@ export const AdminDashboard: React.FC = () => {
                             </button>
                           </div>
                         </div>
+
+                        {/* Interactive Drawer: Permitted / Reference Users for this Manager */}
+                        {isManagerExpanded && canExpandRefs && (
+                          <div
+                            className={`border-t p-4 space-y-3 ${
+                              isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/90 border-slate-200'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+                                <Users className="w-3.5 h-3.5" />
+                                Usuários Permitidos / Referências de {acc.fullName} ({referredUsers.length})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setExpandedManagerRefsId(null)}
+                                className="text-[11px] font-bold text-slate-400 hover:text-white cursor-pointer"
+                              >
+                                Recolher
+                              </button>
+                            </div>
+
+                            {referredUsers.length === 0 ? (
+                              <div className="p-4 rounded-xl border border-dashed border-slate-700/60 text-xs text-slate-500 text-center">
+                                Este gestor ainda não permitiu nenhum usuário.
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 gap-2.5">
+                                {referredUsers.map((u) => {
+                                  const uStatus = u.creatorStatus || 'none';
+                                  const uHouses = houses.filter((h) => h.createdByProfileId === u.id);
+                                  const uHouseIds = new Set(uHouses.map((h) => h.id));
+                                  const uLeads = leads.filter((l) => uHouseIds.has(l.houseId));
+                                  const uLiveSessions = activeLiveSessions.filter((s) => uHouseIds.has(s.houseId));
+                                  const uViews = uHouses.reduce((s, h) => s + (h.metrics?.views || 0), 0);
+                                  const uRevenue = uLeads
+                                    .filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago')
+                                    .reduce((s, l) => s + l.pricing.total, 0);
+                                  const uJoinDate = new Date(u.creatorApprovedAt || u.creatorRequestedAt || u.createdAt);
+
+                                  return (
+                                    <div
+                                      key={u.id}
+                                      className={`p-3.5 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+                                        isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-3 min-w-0">
+                                        {u.avatarUrl ? (
+                                          <img
+                                            src={u.avatarUrl}
+                                            alt={u.fullName}
+                                            className="w-10 h-10 rounded-full object-cover border border-slate-700 shrink-0"
+                                          />
+                                        ) : (
+                                          <span className="w-10 h-10 rounded-full bg-[#E61E4D]/15 text-[#E61E4D] flex items-center justify-center text-sm font-extrabold shrink-0">
+                                            {(u.fullName || 'U').slice(0, 1).toUpperCase()}
+                                          </span>
+                                        )}
+                                        <div className="min-w-0 space-y-0.5">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <strong className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                                              {u.fullName}
+                                            </strong>
+                                            <span
+                                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                                uStatus === 'approved'
+                                                  ? 'bg-emerald-500/15 text-emerald-500'
+                                                  : uStatus === 'pending'
+                                                    ? 'bg-amber-500/15 text-amber-500'
+                                                    : 'bg-rose-500/15 text-rose-500'
+                                              }`}
+                                            >
+                                              {uStatus === 'approved'
+                                                ? 'Aprovado'
+                                                : uStatus === 'pending'
+                                                  ? 'Pendente'
+                                                  : 'Bloqueado'}
+                                            </span>
+                                            {uLiveSessions.length > 0 && (
+                                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
+                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                                {uLiveSessions.length} cliente(s) ao vivo
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="text-[11px] text-slate-400">
+                                            {Number.isFinite(uJoinDate.getTime()) && (
+                                              <span>
+                                                Entrou em {uJoinDate.toLocaleDateString('pt-BR')} às{' '}
+                                                {uJoinDate.toLocaleTimeString('pt-BR', {
+                                                  hour: '2-digit',
+                                                  minute: '2-digit',
+                                                })}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 shrink-0">
+                                        <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                          <div className="text-[9px] font-bold uppercase text-slate-400">Links Criados</div>
+                                          <div className="text-xs font-extrabold text-indigo-400">{uHouses.length}</div>
+                                        </div>
+                                        <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                          <div className="text-[9px] font-bold uppercase text-slate-400">Visualizações</div>
+                                          <div className="text-xs font-extrabold text-slate-900 dark:text-white">{uViews}</div>
+                                        </div>
+                                        <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                          <div className="text-[9px] font-bold uppercase text-slate-400">Reservas</div>
+                                          <div className="text-xs font-extrabold text-sky-400">{uLeads.length}</div>
+                                        </div>
+                                        <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                          <div className="text-[9px] font-bold uppercase text-slate-400">Ao Vivo</div>
+                                          <div className="text-xs font-extrabold text-emerald-400">{uLiveSessions.length}</div>
+                                        </div>
+                                        <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                          <div className="text-[9px] font-bold uppercase text-slate-400">Faturamento</div>
+                                          <div className="text-xs font-extrabold text-emerald-500 font-mono">
+                                            R$ {uRevenue.toLocaleString('pt-BR')}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Expanded Links Section for this Profile */}
                         {isExpanded && (
