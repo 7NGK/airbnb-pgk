@@ -1,4 +1,4 @@
-import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security';
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security.js';
 
 // Vercel Serverless Proxy for Elite PAYbr Status Check (/api/v1/check) & Balance (/api/v1/balance)
 export default async function handler(req: any, res: any) {

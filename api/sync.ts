@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from './_security';
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from './_security.js';
 
 // Vercel Serverless Function: Intelligent Encrypted Sync & Lead Metrics Persistence
 // Supports Vercel KV / Upstash Redis REST API (persistent across all instances & cold starts)

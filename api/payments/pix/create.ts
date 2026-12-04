@@ -1,4 +1,4 @@
-import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security';
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security.js';
 
 // Vercel Serverless Proxy for União 7 Pay PIX creation (avoids browser CORS issues)
 export default async function handler(req: any, res: any) {

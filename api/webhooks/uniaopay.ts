@@ -1,4 +1,4 @@
-import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../_security';
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../_security.js';
 
 // Vercel Serverless Webhook for União 7 Pay payment confirmations
 // Official payload: { event: "payment.confirmed", transaction: { id, amount, external_id, status } }

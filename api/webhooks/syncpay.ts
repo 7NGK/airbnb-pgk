@@ -1,4 +1,4 @@
-import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../_security';
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../_security.js';
 
 // Vercel Serverless Webhook for SyncPay PIX payment confirmations
 export default async function handler(req: any, res: any) {

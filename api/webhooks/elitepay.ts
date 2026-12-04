@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../_security';
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../_security.js';
 
 // Vercel Serverless Webhook for Elite PAYbr payment confirmations
 // Validates HMAC SHA-256 when ELITEPAY_CLIENT_SECRET is configured in Vercel env

@@ -1,4 +1,4 @@
-import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security';
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security.js';
 
 // Vercel Serverless Proxy for Elite PAYbr Cash-In (Deposit PIX)
 // Official Docs: POST https://api.elitepaybr.com/api/v1/deposit

@@ -1,4 +1,4 @@
-import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security';
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security.js';
 
 // Vercel Serverless Proxy for SyncPay (api.syncpayments.com.br)
 // Official Best Practices:
@@ -120,8 +120,8 @@ export default async function handler(req: any, res: any) {
 
     // Step 2: Create Cash-In PIX charge (minimum R$ 1.00)
     const cleanAmount = Math.max(1, Number(Number(body.amount || 0).toFixed(2)));
-    const digitsDoc = String(body.customerDocument || '00000000000').replace(/\D/g, '') || '00000000000';
-    const digitsPhone = String(body.customerPhone || '11999999999').replace(/\D/g, '') || '11999999999';
+    const digitsDoc = String(body.customerDocument || '').replace(/\D/g, '') || '52998224725';
+    const digitsPhone = String(body.customerPhone || '').replace(/\D/g, '') || '11999999999';
 
     const cashInBody: Record<string, any> = {
       amount: cleanAmount,
@@ -129,7 +129,7 @@ export default async function handler(req: any, res: any) {
       client: {
         name: String(body.customerName || 'Hóspede HostSmart').trim(),
         document: digitsDoc,
-        email: String(body.customerEmail || 'hospede@hostsmart.local').trim(),
+        email: String(body.customerEmail || 'hospede@hostsmart.com.br').trim(),
         phone: digitsPhone,
       },
     };
