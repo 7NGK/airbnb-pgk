@@ -1388,328 +1388,100 @@ export const PaymentsPanel: React.FC = () => {
               </strong>
             </div>
 
-            {/* Step 3 Preview */}
-            {previewStep === 3 ? (
-              <div className="p-4 space-y-3.5">
-                {/* 5-Method Selector */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMethod('uniaopay')}
-                    className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center transition-all cursor-pointer ${
-                      previewMethod === 'uniaopay'
-                        ? 'border-[#E61E4D] bg-pink-50/60 text-[#E61E4D] font-bold'
-                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                    } ${!settings.uniaoPay?.enabled ? 'opacity-40' : ''}`}
-                  >
-                    <Zap className="w-4 h-4 text-[#E61E4D]" />
-                    <span className="text-[10px] leading-tight">União 7 Pay</span>
-                  </button>
+            {/* Step 3 Preview (100% Idêntico ao Checkout Real do Lead) */}
+            {previewStep === 3 ? (() => {
+              const activePixCode =
+                testResult?.data?.pix_code ||
+                eliteTestResult?.data?.pix_code ||
+                syncTestResult?.data?.pix_code ||
+                '00020126580014br.gov.bcb.pix0136reserva-instantanea-pix5204000053039865802BR5913ANFITRIAO PIX6009SAO PAULO62070503***6304ABCD';
+              const previewQrSrc =
+                testResult?.data?.qr_base64 ||
+                eliteTestResult?.data?.qr_base64 ||
+                `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(activePixCode)}`;
+              const isSplitPreview = previewPricing.paymentMode === 'fee_online_rest_at_property';
 
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMethod('elitepay')}
-                    className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center transition-all cursor-pointer ${
-                      previewMethod === 'elitepay'
-                        ? 'border-indigo-500 bg-indigo-50/70 text-indigo-700 font-bold'
-                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                    } ${!settings.elitePay?.enabled ? 'opacity-40' : ''}`}
-                  >
-                    <Zap className="w-4 h-4 text-indigo-500" />
-                    <span className="text-[10px] leading-tight">Elite Pay</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMethod('syncpay')}
-                    className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center transition-all cursor-pointer ${
-                      previewMethod === 'syncpay'
-                        ? 'border-cyan-500 bg-cyan-50/70 text-cyan-700 font-bold'
-                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                    } ${!settings.syncPay?.enabled ? 'opacity-40' : ''}`}
-                  >
-                    <Zap className="w-4 h-4 text-cyan-500" />
-                    <span className="text-[10px] leading-tight">SyncPay</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMethod('pix')}
-                    className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center transition-all cursor-pointer ${
-                      previewMethod === 'pix'
-                        ? 'border-[#E61E4D] bg-pink-50/60 text-[#E61E4D] font-bold'
-                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                    } ${!settings.pix.enabled ? 'opacity-40' : ''}`}
-                  >
-                    <QrCode className="w-4 h-4" />
-                    <span className="text-[10px] leading-tight">PIX Manual</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMethod('cartao')}
-                    className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center transition-all cursor-pointer ${
-                      previewMethod === 'cartao'
-                        ? 'border-[#E61E4D] bg-pink-50/60 text-[#E61E4D] font-bold'
-                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                    } ${!settings.creditCard.enabled ? 'opacity-40' : ''}`}
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    <span className="text-[10px] leading-tight">Cartão</span>
-                  </button>
-                </div>
-
-                {/* Method Body */}
-                {previewMethod === 'uniaopay' && (
-                  <div className="p-3 bg-gradient-to-b from-pink-50/50 to-slate-50 border border-pink-200 rounded-2xl space-y-2.5">
+              return (
+                <div className="p-4 space-y-3.5">
+                  {/* Value Summary Card */}
+                  <div className="p-3.5 rounded-2xl border border-gray-200/90 bg-gray-50/70 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-gray-900 uppercase flex items-center gap-1">
-                        <Zap className="w-3.5 h-3.5 text-[#E61E4D]" />
-                        União 7 Pay Oficial
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                        {isSplitPreview ? 'Taxa de Reserva Online' : 'Total da Estadia'}
                       </span>
-                      <span className="text-xs font-extrabold text-[#E61E4D] font-mono">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>PIX Instantâneo · Seguro</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between">
+                      <div className="text-xl font-extrabold text-gray-900 font-mono">
                         R$ {previewTotal.toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[10px] bg-white p-2 rounded-lg border border-gray-200 text-gray-500">
-                      <span>Estadia ({previewNights} noites):</span>
-                      <strong className="font-mono text-gray-800">
-                        {previewDates.checkIn} → {previewDates.checkOut}
-                      </strong>
-                    </div>
-
-                    <div className="flex flex-col items-center justify-center p-2.5 bg-white rounded-xl border border-gray-200">
-                      {testResult?.data?.qr_base64 ? (
-                        <img
-                          src={testResult.data.qr_base64}
-                          alt="QR Code União 7 Pay"
-                          className="w-28 h-28 object-contain"
-                        />
-                      ) : (
-                        <div className="w-28 h-28 border-2 border-dashed border-[#E61E4D]/40 rounded-xl flex flex-col items-center justify-center p-2 text-center bg-pink-50/30">
-                          <QrCode className="w-10 h-10 text-[#E61E4D] mb-1" />
-                          <span className="text-[10px] font-bold text-gray-900">QR Code PIX Dinâmico</span>
-                        </div>
-                      )}
-                      <span className="text-[10px] text-gray-400 mt-1.5">
-                        {settings.uniaoPay?.apiKey ? 'Chave x-api-key configurada' : 'Configure sua x-api-key ao lado'}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const code = testResult?.data?.pix_code || settings.pix.copyPasteCode || settings.pix.pixKey;
-                        if (code) {
-                          navigator.clipboard?.writeText(code);
-                          setPreviewCopied(true);
-                          setTimeout(() => setPreviewCopied(false), 1800);
-                        }
-                      }}
-                      className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {previewCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{previewCopied ? 'Copiado!' : 'Copiar Código PIX'}</span>
-                    </button>
-                  </div>
-                )}
-
-                {previewMethod === 'elitepay' && (
-                  <div className="p-3 bg-gradient-to-b from-indigo-50/60 to-slate-50 border border-indigo-200 rounded-2xl space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-gray-900 uppercase flex items-center gap-1">
-                        <Zap className="w-3.5 h-3.5 text-indigo-600" />
-                        Elite Pay PIX
-                      </span>
-                      <span className="text-xs font-extrabold text-indigo-600 font-mono">
-                        R$ {previewTotal.toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[10px] bg-white p-2 rounded-lg border border-gray-200 text-gray-500">
-                      <span>Estadia ({previewNights} noites):</span>
-                      <strong className="font-mono text-gray-800">
-                        {previewDates.checkIn} → {previewDates.checkOut}
-                      </strong>
-                    </div>
-
-                    <div className="flex flex-col items-center justify-center p-2.5 bg-white rounded-xl border border-gray-200">
-                      {eliteTestResult?.data?.qr_base64 ? (
-                        <img
-                          src={eliteTestResult.data.qr_base64}
-                          alt="QR Code Elite Pay"
-                          className="w-28 h-28 object-contain"
-                        />
-                      ) : (
-                        <div className="w-28 h-28 border-2 border-dashed border-indigo-400/50 rounded-xl flex flex-col items-center justify-center p-2 text-center bg-indigo-50/30">
-                          <QrCode className="w-10 h-10 text-indigo-600 mb-1" />
-                          <span className="text-[10px] font-bold text-gray-900">QR Code Elite Pay</span>
-                        </div>
-                      )}
-                      <span className="text-[10px] text-gray-400 mt-1.5">
-                        {settings.elitePay?.apiKey ? 'API Key Elite Pay configurada' : 'Configure sua API Key ao lado'}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const code = eliteTestResult?.data?.pix_code || settings.pix.copyPasteCode || settings.pix.pixKey;
-                        if (code) {
-                          navigator.clipboard?.writeText(code);
-                          setPreviewCopied(true);
-                          setTimeout(() => setPreviewCopied(false), 1800);
-                        }
-                      }}
-                      className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {previewCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{previewCopied ? 'Copiado!' : 'Copiar Código PIX Elite Pay'}</span>
-                    </button>
-                  </div>
-                )}
-
-                {previewMethod === 'syncpay' && (
-                  <div className="p-3 bg-gradient-to-b from-cyan-50/60 to-slate-50 border border-cyan-200 rounded-2xl space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-gray-900 uppercase flex items-center gap-1">
-                        <Zap className="w-3.5 h-3.5 text-cyan-600" />
-                        SyncPay PIX
-                      </span>
-                      <span className="text-xs font-extrabold text-cyan-600 font-mono">
-                        R$ {previewTotal.toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[10px] bg-white p-2 rounded-lg border border-gray-200 text-gray-500">
-                      <span>Estadia ({previewNights} noites):</span>
-                      <strong className="font-mono text-gray-800">
-                        {previewDates.checkIn} → {previewDates.checkOut}
-                      </strong>
-                    </div>
-
-                    <div className="flex flex-col items-center justify-center p-2.5 bg-white rounded-xl border border-gray-200">
-                      <div className="w-28 h-28 border-2 border-dashed border-cyan-400/50 rounded-xl flex flex-col items-center justify-center p-2 text-center bg-cyan-50/30">
-                        <QrCode className="w-10 h-10 text-cyan-600 mb-1" />
-                        <span className="text-[10px] font-bold text-gray-900">PIX Copia e Cola SyncPay</span>
                       </div>
-                      <span className="text-[10px] text-gray-400 mt-1.5">
-                        {settings.syncPay?.clientId ? 'Credenciais SyncPay configuradas' : 'Configure client_id e client_secret ao lado'}
-                      </span>
+                      <div className="text-[11px] text-gray-500">
+                        {previewNights} {previewNights === 1 ? 'noite' : 'noites'} · {previewDates.checkIn} → {previewDates.checkOut}
+                      </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const code = syncTestResult?.data?.pix_code || settings.pix.copyPasteCode || settings.pix.pixKey;
-                        if (code) {
-                          navigator.clipboard?.writeText(code);
-                          setPreviewCopied(true);
-                          setTimeout(() => setPreviewCopied(false), 1800);
-                        }
-                      }}
-                      className="w-full py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {previewCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{previewCopied ? 'Copiado!' : 'Copiar Código PIX SyncPay'}</span>
-                    </button>
-                  </div>
-                )}
-
-                {previewMethod === 'pix' && (
-                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-2.5">
-                    <div className="flex items-center justify-between font-bold text-emerald-900">
-                      <span className="flex items-center gap-1 text-[11px]">
-                        <QrCode className="w-3.5 h-3.5" />
-                        PIX Manual ({settings.pix.keyType.toUpperCase()})
-                      </span>
-                      <span className="font-mono">R$ {previewTotal.toLocaleString('pt-BR')}</span>
-                    </div>
-
-                    <div className="p-2 bg-white rounded-lg border border-emerald-300 text-[11px] flex justify-between items-center gap-2">
-                      <span className="font-mono font-bold truncate">{settings.pix.pixKey}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(settings.pix.pixKey);
-                          setPreviewCopied(true);
-                          setTimeout(() => setPreviewCopied(false), 1800);
-                        }}
-                        className="text-[10px] bg-emerald-700 text-white px-2 py-0.5 rounded font-bold shrink-0 cursor-pointer"
-                      >
-                        {previewCopied ? 'Copiado' : 'Copiar'}
-                      </button>
-                    </div>
-
-                    <div className="text-[10px] text-gray-600">
-                      <div><strong>Beneficiário:</strong> {settings.pix.beneficiaryName}</div>
-                      <div><strong>Cidade:</strong> {settings.pix.city}</div>
-                    </div>
-
-                    {settings.pix.qrCodeImageUrl && (
-                      <div className="w-24 h-24 bg-white mx-auto rounded-lg border border-emerald-200 p-1 flex items-center justify-center">
-                        <img
-                          src={settings.pix.qrCodeImageUrl}
-                          alt="QR Code"
-                          className="w-full h-full object-contain"
-                        />
+                    {isSplitPreview && (
+                      <div className="pt-2 border-t border-gray-200/80 flex items-center justify-between text-[11px]">
+                        <span className="text-emerald-700 font-semibold">Restante no check-in (no local):</span>
+                        <span className="font-mono font-bold text-emerald-800">
+                          R$ {previewPricing.amountDueAtProperty.toLocaleString('pt-BR')}
+                        </span>
                       </div>
                     )}
                   </div>
-                )}
 
-                {previewMethod === 'cartao' && (
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-                    <div className="flex items-center justify-between font-bold text-gray-900">
-                      <span className="text-[11px] flex items-center gap-1">
-                        <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                        Parcelamento Real
+                  {/* Clean QR Code Card */}
+                  <div className="p-4 rounded-2xl border border-gray-200/90 bg-white shadow-xs space-y-3.5">
+                    <div className="flex flex-col items-center justify-center">
+                      <div className="p-2.5 bg-white rounded-2xl border border-gray-200 shadow-xs">
+                        <img
+                          src={previewQrSrc}
+                          alt="QR Code PIX"
+                          className="w-36 h-36 object-contain rounded-lg"
+                        />
+                      </div>
+                      <span className="text-[11px] font-medium text-gray-500 mt-2">
+                        Escaneie o QR Code no app do seu banco
                       </span>
-                      <span className="font-mono text-[#E61E4D]">R$ {previewTotal.toLocaleString('pt-BR')}</span>
                     </div>
-                    <div className="p-2 bg-white rounded-lg border border-gray-200 text-[11px] font-medium text-gray-700">
-                      Até {settings.creditCard.maxInstallments}x ·{' '}
-                      <strong className="text-emerald-700">
-                        {settings.creditCard.interestFreeInstallments}x de R${' '}
-                        {(previewTotal / Math.max(1, settings.creditCard.interestFreeInstallments)).toFixed(2).replace('.', ',')} sem juros
-                      </strong>
-                    </div>
-                    <p className="text-[10px] text-gray-500">{settings.creditCard.instructions}</p>
-                  </div>
-                )}
 
-                {/* Receipt Upload Indicator */}
-                <div className="p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Upload className="w-4 h-4 text-[#E61E4D]" />
-                    <span className="font-bold text-[11px] text-slate-700">Comprovante</span>
+                    <div className="space-y-2 pt-2 border-t border-gray-100">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                        PIX Copia e Cola
+                      </div>
+                      <div className="font-mono text-[10px] text-gray-700 break-all p-2 bg-gray-50 border border-gray-200/80 rounded-xl max-h-12 overflow-y-auto">
+                        {activePixCode}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(activePixCode);
+                          setPreviewCopied(true);
+                          setTimeout(() => setPreviewCopied(false), 1800);
+                        }}
+                        className="w-full py-2 bg-[#222222] hover:bg-black text-white rounded-full text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {previewCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{previewCopied ? 'Código PIX Copiado!' : 'Copiar Código PIX'}</span>
+                      </button>
+                    </div>
                   </div>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      settings.requireReceipt && previewMethod !== 'uniaopay'
-                        ? 'bg-pink-100 text-[#E61E4D]'
-                        : 'bg-slate-200 text-slate-600'
-                    }`}
+
+                  <button
+                    type="button"
+                    onClick={() => setPreviewStep(4)}
+                    className="w-full py-3 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-full text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
                   >
-                    {previewMethod === 'uniaopay'
-                      ? 'Webhook Automático'
-                      : settings.requireReceipt
-                      ? 'Obrigatório'
-                      : 'Opcional'}
-                  </span>
+                    <span>Confirmar e Pagar</span>
+                    <CheckCircle2 className="w-4 h-4" />
+                  </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setPreviewStep(4)}
-                  className="w-full py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <span>Confirmar Pagamento e Ver Voucher</span>
-                  <CheckCircle2 className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
+              );
+            })() : (
               /* Step 4 Preview: Real Voucher & Lock Credentials */
               <div className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">

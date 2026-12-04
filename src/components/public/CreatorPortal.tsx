@@ -122,7 +122,7 @@ export const CreatorPortal: React.FC = () => {
       avatarUrl: avatarDraft.trim() || undefined,
       cpf: '',
       whatsapp: '',
-      email: `lead-${Date.now().toString(36)}@acesso.local`,
+      email: '',
     });
     if ((acc.creatorStatus || 'none') === 'none') {
       requestCreatorAccess(acc.id);

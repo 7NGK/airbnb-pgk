@@ -1447,9 +1447,11 @@ export const AdminDashboard: React.FC = () => {
                               Entrou em {formattedEntry}
                             </div>
                           )}
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {acc.email} {acc.city ? `· ${acc.city}/${acc.state}` : ''}
-                          </div>
+                          {acc.email && !acc.email.endsWith('@acesso.local') && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {acc.email} {acc.city ? `· ${acc.city}/${acc.state}` : ''}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -2011,7 +2013,7 @@ export const AdminDashboard: React.FC = () => {
                             </div>
 
                             <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
-                              {acc.email && <span>{acc.email}</span>}
+                              {acc.email && !acc.email.endsWith('@acesso.local') && <span>{acc.email}</span>}
                               {acc.whatsapp && <span className="font-mono">{acc.whatsapp}</span>}
                               {(() => {
                                 const dt = new Date(acc.creatorRequestedAt || acc.createdAt);
