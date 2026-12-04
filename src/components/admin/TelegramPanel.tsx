@@ -21,6 +21,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { TelegramSettings } from '../../types';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 export const TelegramPanel: React.FC = () => {
   const {
@@ -40,6 +41,7 @@ export const TelegramPanel: React.FC = () => {
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [showSaveConfirm, setShowSaveConfirm] = useState(false);
   const [newDmChatId, setNewDmChatId] = useState('');
   const [newDmLabel, setNewDmLabel] = useState('');
 
@@ -94,7 +96,7 @@ export const TelegramPanel: React.FC = () => {
           </button>
 
           <button
-            onClick={handleSave}
+            onClick={() => setShowSaveConfirm(true)}
             className="px-5 py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
           >
             {savedSuccess ? <CheckCircle2 className="w-4 h-4 text-white" /> : <Save className="w-4 h-4" />}
@@ -440,6 +442,19 @@ export const TelegramPanel: React.FC = () => {
           </div>
         </div>
       </div>
+      <ConfirmModal
+        isOpen={showSaveConfirm}
+        title="Confirmar Alterações do Telegram?"
+        description="As configurações do bot, destinatários e eventos de notificação serão salvas e sincronizadas."
+        confirmLabel="Confirmar"
+        cancelLabel="Cancelar"
+        variant="brand"
+        onConfirm={() => {
+          setShowSaveConfirm(false);
+          handleSave();
+        }}
+        onCancel={() => setShowSaveConfirm(false)}
+      />
     </div>
   );
 };

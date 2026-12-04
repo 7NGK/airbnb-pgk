@@ -2526,10 +2526,24 @@ export const AdminDashboard: React.FC = () => {
                     {faviconDraftUrl && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setFaviconDraftUrl('');
-                          setFaviconPreviewError(false);
-                        }}
+                        onClick={() =>
+                          setConfirmState({
+                            title: 'Restaurar Favicon Padrão?',
+                            description: 'O ícone personalizado será removido e voltará ao padrão do sistema.',
+                            confirmLabel: 'Confirmar',
+                            variant: 'warning',
+                            onConfirm: () => {
+                              setFaviconDraftUrl('');
+                              setFaviconPreviewError(false);
+                              updateSiteSettings({
+                                faviconUrl: '',
+                                faviconShape: faviconShapeDraft,
+                                brandName: brandDraftName.trim() || 'HostSmart',
+                              });
+                              showToast('Favicon padrão restaurado!');
+                            },
+                          })
+                        }
                         className="px-3.5 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 rounded-xl text-xs font-bold cursor-pointer"
                       >
                         Restaurar Padrão
@@ -2538,14 +2552,22 @@ export const AdminDashboard: React.FC = () => {
                     <button
                       type="button"
                       disabled={faviconPreviewError}
-                      onClick={() => {
-                        updateSiteSettings({
-                          faviconUrl: faviconDraftUrl.trim(),
-                          faviconShape: faviconShapeDraft,
-                          brandName: brandDraftName.trim() || 'HostSmart',
-                        });
-                        showToast('Favicon universal e identidade aplicados em todo o site!');
-                      }}
+                      onClick={() =>
+                        setConfirmState({
+                          title: 'Confirmar Alterações de Identidade?',
+                          description: 'O favicon, formato e nome da marca serão aplicados e sincronizados em todo o sistema.',
+                          confirmLabel: 'Confirmar',
+                          variant: 'brand',
+                          onConfirm: () => {
+                            updateSiteSettings({
+                              faviconUrl: faviconDraftUrl.trim(),
+                              faviconShape: faviconShapeDraft,
+                              brandName: brandDraftName.trim() || 'HostSmart',
+                            });
+                            showToast('Favicon universal e identidade aplicados em todo o site!');
+                          },
+                        })
+                      }
                       className="px-4 py-2 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                       Salvar Favicon Universal
@@ -2624,10 +2646,18 @@ export const AdminDashboard: React.FC = () => {
                   Esta ação remove quaisquer leads de teste anteriores e zera os contadores de visualizações, faturamento e reservas (R$ 0,00 e 0 leads). Os dados passarão a contabilizar estritamente os acessos e reservas reais que entrarem no seu site.
                 </p>
                 <button
-                  onClick={() => {
-                    clearAllLeadsAndMetrics();
-                    showToast('Métricas e leads zerados! O painel agora reflete apenas dados 100% reais.');
-                  }}
+                  onClick={() =>
+                    setConfirmState({
+                      title: 'Zerar Métricas e Leads?',
+                      description: 'Esta ação remove os leads e zera os contadores atuais para iniciar a contagem do zero.',
+                      confirmLabel: 'Confirmar',
+                      variant: 'warning',
+                      onConfirm: () => {
+                        clearAllLeadsAndMetrics();
+                        showToast('Métricas e leads zerados! O painel agora reflete apenas dados 100% reais.');
+                      },
+                    })
+                  }
                   className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
                 >
                   Zerar Métricas para Iniciar Produção
@@ -2673,13 +2703,21 @@ export const AdminDashboard: React.FC = () => {
                   <button
                     type="button"
                     disabled={newPinDraft.length < 4}
-                    onClick={() => {
-                      localStorage.setItem('hostsmart_admin_pin_v1', encryptVaultValue(newPinDraft));
-                      sessionStorage.setItem('hostsmart_admin_unlocked_v1', 'true');
-                      setAdminPin(newPinDraft);
-                      setNewPinDraft('');
-                      showToast('PIN criptografado do Painel Admin ativado!');
-                    }}
+                    onClick={() =>
+                      setConfirmState({
+                        title: adminPin ? 'Atualizar PIN de Acesso?' : 'Ativar PIN de Acesso?',
+                        description: 'O novo PIN criptografado será exigido ao abrir o painel administrativo.',
+                        confirmLabel: 'Confirmar',
+                        variant: 'brand',
+                        onConfirm: () => {
+                          localStorage.setItem('hostsmart_admin_pin_v1', encryptVaultValue(newPinDraft));
+                          sessionStorage.setItem('hostsmart_admin_unlocked_v1', 'true');
+                          setAdminPin(newPinDraft);
+                          setNewPinDraft('');
+                          showToast('PIN criptografado do Painel Admin ativado!');
+                        },
+                      })
+                    }
                     className="px-4 py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white rounded-xl text-xs font-bold disabled:opacity-40 cursor-pointer"
                   >
                     {adminPin ? 'Atualizar PIN' : 'Ativar Blindagem'}

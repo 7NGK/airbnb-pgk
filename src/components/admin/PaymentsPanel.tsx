@@ -31,6 +31,7 @@ import { checkSyncPayHealth, createSyncPayPix } from '../../services/syncPayServ
 import { addDays, calculateStayPricing, findNextAvailableDates, toIsoDate } from '../../utils/bookingIntelligence';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { CustomSelect } from '../ui/CustomSelect';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 export const PaymentsPanel: React.FC = () => {
   const { paymentSettings, updatePaymentSettings, houses, selectedHouseId, leads } = useApp();
@@ -41,6 +42,7 @@ export const PaymentsPanel: React.FC = () => {
   }, [paymentSettings]);
 
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [showSaveConfirm, setShowSaveConfirm] = useState(false);
   const [testingUniaoPay, setTestingUniaoPay] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
@@ -197,7 +199,7 @@ export const PaymentsPanel: React.FC = () => {
         </div>
 
         <button
-          onClick={handleSave}
+          onClick={() => setShowSaveConfirm(true)}
           className="px-5 py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
         >
           {savedSuccess ? <Check className="w-4 h-4 text-white" /> : <Save className="w-4 h-4" />}
@@ -1809,6 +1811,19 @@ export const PaymentsPanel: React.FC = () => {
           </div>
         </div>
       </div>
+      <ConfirmModal
+        isOpen={showSaveConfirm}
+        title="Confirmar Alterações de Pagamento?"
+        description="As credenciais das APIs, ordem de prioridade e regras de pagamento serão salvas e sincronizadas."
+        confirmLabel="Confirmar"
+        cancelLabel="Cancelar"
+        variant="brand"
+        onConfirm={() => {
+          setShowSaveConfirm(false);
+          handleSave();
+        }}
+        onCancel={() => setShowSaveConfirm(false)}
+      />
     </div>
   );
 };

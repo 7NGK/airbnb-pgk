@@ -42,6 +42,7 @@ import { HousePublicView } from '../public/HousePublicView';
 import { HouseReviewsView } from '../public/HouseReviewsView';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { CustomSelect } from '../ui/CustomSelect';
+import { ConfirmModal } from '../ui/ConfirmModal';
 import { BrandLogo } from '../ui/BrandLogo';
 
 interface HouseEditorModalProps {
@@ -60,6 +61,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const { createHouse, updateHouse } = useApp();
 
   const isEditing = !!house;
+  const [showSaveConfirm, setShowSaveConfirm] = useState(false);
 
   // Form states
   const [title, setTitle] = useState(house?.title || '');
@@ -548,7 +550,10 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setShowSaveConfirm(true);
+  };
 
+  const executeSaveHouse = () => {
     const parsedAmenities = amenitiesText
       .split('\n')
       .map((s) => s.trim())
@@ -2494,6 +2499,24 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={showSaveConfirm}
+        title={isEditing ? 'Confirmar Alterações do Anúncio?' : 'Publicar Novo Anúncio?'}
+        description={
+          isEditing
+            ? 'As alterações de informações, fotos, preços e regras serão salvas e sincronizadas no link.'
+            : 'O novo anúncio será criado com link único criptografado e disponibilizado no sistema.'
+        }
+        confirmLabel="Confirmar"
+        cancelLabel="Cancelar"
+        variant="brand"
+        onConfirm={() => {
+          setShowSaveConfirm(false);
+          executeSaveHouse();
+        }}
+        onCancel={() => setShowSaveConfirm(false)}
+      />
     </div>
   );
 };

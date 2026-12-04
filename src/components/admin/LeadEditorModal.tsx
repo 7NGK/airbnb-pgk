@@ -61,6 +61,7 @@ export const LeadEditorModal: React.FC<LeadEditorModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showSaveConfirm, setShowSaveConfirm] = useState(false);
 
   if (!isOpen) return null;
 
@@ -500,7 +501,7 @@ export const LeadEditorModal: React.FC<LeadEditorModalProps> = ({
 
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => setShowSaveConfirm(true)}
               disabled={isSaving}
               className="px-5 py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
             >
@@ -510,6 +511,20 @@ export const LeadEditorModal: React.FC<LeadEditorModalProps> = ({
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={showSaveConfirm}
+        title="Confirmar Alterações da Reserva?"
+        description={`Os dados, valores e status da reserva #${lead.id} serão atualizados e sincronizados.`}
+        confirmLabel="Confirmar"
+        cancelLabel="Cancelar"
+        variant="brand"
+        onConfirm={() => {
+          setShowSaveConfirm(false);
+          handleSave();
+        }}
+        onCancel={() => setShowSaveConfirm(false)}
+      />
 
       <ConfirmModal
         isOpen={showDeleteConfirm}
