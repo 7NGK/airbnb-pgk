@@ -1007,53 +1007,77 @@ export const AdminDashboard: React.FC = () => {
               )}
 
               {/* Featured House Highlight Box */}
-              <div
-                className={`p-5 rounded-2xl border shadow-xs flex flex-col md:flex-row items-center justify-between gap-5 transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                  }`}
-              >
-                <div className="flex items-center gap-4 w-full md:w-auto">
-                  <img
-                    src={activeHouse?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
-                    alt={activeHouse.title}
-                    className="w-20 h-20 rounded-xl object-cover ring-1 ring-slate-200 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#E61E4D] uppercase">Imóvel Selecionado</span>
-                      <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded font-mono truncate max-w-[150px]">
-                        /{activeHouse.slug}
-                      </span>
+              {activeHouse ? (
+                <div
+                  className={`p-5 rounded-2xl border shadow-xs flex flex-col md:flex-row items-center justify-between gap-5 transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                    }`}
+                >
+                  <div className="flex items-center gap-4 w-full md:w-auto">
+                    <img
+                      src={activeHouse?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                      alt={activeHouse.title}
+                      className="w-20 h-20 rounded-xl object-cover ring-1 ring-slate-200 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#E61E4D] uppercase">Imóvel Selecionado</span>
+                        <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded font-mono truncate max-w-[150px]">
+                          /{activeHouse.slug}
+                        </span>
+                      </div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                        {activeHouse.title}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {activeHouse.subtitle} · R$ {activeHouse.pricing.pricePerNight} / noite
+                      </p>
                     </div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5 truncate">
-                      {activeHouse.title}
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      {activeHouse.subtitle} · R$ {activeHouse.pricing.pricePerNight} / noite
-                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 w-full md:w-auto">
+                    <button
+                      onClick={() => handleQuickPreview(activeHouse.id)}
+                      className="flex-1 md:flex-none px-4 py-2.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Smartphone className="w-4 h-4 text-[#FF5A5F]" />
+                      <span>Ver Mockup iPhone</span>
+                    </button>
+
+                    <button
+                      onClick={() => setEditingHouse(activeHouse)}
+                      className={`px-4 py-2.5 border rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${isDark
+                          ? 'border-slate-700 hover:bg-slate-800 text-slate-200'
+                          : 'border-slate-300 hover:bg-slate-50 text-slate-800'
+                        }`}
+                    >
+                      <Edit className="w-4 h-4" />
+                      <span>Editar Anúncio</span>
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2.5 w-full md:w-auto">
+              ) : (
+                <div
+                  className={`p-5 rounded-2xl border shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                    }`}
+                >
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Nenhuma hospedagem criada ainda
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Crie seu primeiro imóvel para gerar links únicos e acompanhar leads ao vivo.
+                    </p>
+                  </div>
                   <button
-                    onClick={() => handleQuickPreview(activeHouse.id)}
-                    className="flex-1 md:flex-none px-4 py-2.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    type="button"
+                    onClick={() => setEditingHouse('new')}
+                    className="px-4 py-2.5 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
-                    <Smartphone className="w-4 h-4 text-[#FF5A5F]" />
-                    <span>Ver Mockup iPhone</span>
-                  </button>
-
-                  <button
-                    onClick={() => setEditingHouse(activeHouse)}
-                    className={`px-4 py-2.5 border rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${isDark
-                        ? 'border-slate-700 hover:bg-slate-800 text-slate-200'
-                        : 'border-slate-300 hover:bg-slate-50 text-slate-800'
-                      }`}
-                  >
-                    <Edit className="w-4 h-4" />
-                    <span>Editar Anúncio</span>
+                    <Plus className="w-4 h-4" />
+                    <span>Criar Primeiro Imóvel</span>
                   </button>
                 </div>
-              </div>
+              )}
 
               {/* Recent Leads Table */}
               <div
