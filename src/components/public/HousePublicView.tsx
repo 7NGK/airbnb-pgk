@@ -164,7 +164,8 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   }, [house?.id, isPreview, isInsideFrame, recordHouseView]);
 
   // Fallback images if list is empty
-  const images = Array.isArray(house.images) && house.images.length > 0 ? house.images : [ASSETS.DEFAULT_HOUSE_COVER];
+  const images = Array.isArray(house?.images) && house.images.length > 0 ? house.images : [ASSETS.DEFAULT_HOUSE_COVER];
+  if (!house) return null;
   const safeRating = Number(house.rating ?? 5) || 5;
   const safeAmenities = Array.isArray(house.amenities) ? house.amenities : [];
   const safeHighlights = Array.isArray(house.highlights) ? house.highlights : [];

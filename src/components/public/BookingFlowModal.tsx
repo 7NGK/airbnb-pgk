@@ -685,7 +685,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             houseId: house.id,
             houseTitle: house.title,
             houseSlug: house.slug,
-            houseCoverImage: house.images[0] || ASSETS.DEFAULT_HOUSE_COVER,
+            houseCoverImage: house?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER,
             status: 'aguardando_pagamento',
             paymentStatus: 'pendente',
             lead: {
@@ -848,7 +848,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
           {/* Mini banner */}
           <div className="flex items-center gap-3.5 p-3 bg-gray-50 rounded-2xl border border-gray-100">
             <img
-              src={house.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+              src={house?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
               alt={house.title}
               className="w-16 h-16 rounded-xl object-cover ring-1 ring-gray-200"
             />

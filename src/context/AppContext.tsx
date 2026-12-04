@@ -153,6 +153,9 @@ type SyncMessage = {
 };
 
 function normalizeHouseAssets(house: HouseListing): HouseListing {
+  if (!house || typeof house !== 'object') {
+    return house;
+  }
   const normalizedImages = Array.from(new Set((house.images || []).map(normalizeAssetUrl)));
   const reviews = (house.reviews || []).map((r) => ({
     ...r,
@@ -210,7 +213,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [houses, setHouses] = useState<HouseListing[]>(() => {
     const LEGACY_DEMO_IDS = new Set(['casa-yucca-oasis', 'casa-buzios-infinita']);
     const loaded = readStorage<HouseListing[]>(STORAGE_KEYS.HOUSES, INITIAL_HOUSES)
-      .filter((h) => !LEGACY_DEMO_IDS.has(h.id))
+      .filter((h): h is HouseListing => Boolean(h && typeof h === 'object' && h.id && !LEGACY_DEMO_IDS.has(h.id)))
       .map(normalizeHouseAssets);
     const initialLeads = readStorage<LeadBooking[]>(STORAGE_KEYS.LEADS, INITIAL_LEADS);
     return syncHouseMetricsFromLeads(loaded, initialLeads);
@@ -491,7 +494,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const LEGACY_DEMO_IDS = new Set(['casa-yucca-oasis', 'casa-buzios-infinita']);
             setHouses(
               (store.houses as HouseListing[])
-                .filter((h) => !LEGACY_DEMO_IDS.has(h.id))
+                .filter((h): h is HouseListing => Boolean(h && typeof h === 'object' && h.id && !LEGACY_DEMO_IDS.has(h.id)))
                 .map(normalizeHouseAssets)
             );
           }

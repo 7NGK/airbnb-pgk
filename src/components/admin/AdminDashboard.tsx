@@ -1013,7 +1013,7 @@ export const AdminDashboard: React.FC = () => {
               >
                 <div className="flex items-center gap-4 w-full md:w-auto">
                   <img
-                    src={activeHouse.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                    src={activeHouse?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
                     alt={activeHouse.title}
                     className="w-20 h-20 rounded-xl object-cover ring-1 ring-slate-200 shrink-0"
                   />
@@ -1222,7 +1222,7 @@ export const AdminDashboard: React.FC = () => {
                       {/* Top Image Area */}
                       <div className="relative aspect-[16/10] bg-slate-900 overflow-hidden">
                         <img
-                          src={house.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                          src={house?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
                           alt={house.title}
                           className="w-full h-full object-cover"
                         />
@@ -1252,7 +1252,7 @@ export const AdminDashboard: React.FC = () => {
                           </div>
 
                           <span className="bg-black/70 backdrop-blur-xs text-white text-[11px] px-2 py-0.5 rounded-md font-mono">
-                            {house.images.length} fotos
+                            {house?.images?.length || 0} fotos
                           </span>
                         </div>
                       </div>
@@ -2156,7 +2156,7 @@ export const AdminDashboard: React.FC = () => {
                                     >
                                       <div className="flex items-start gap-3">
                                         <img
-                                          src={h.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                                          src={h?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
                                           alt={h.title}
                                           className="w-14 h-14 rounded-lg object-cover shrink-0"
                                         />

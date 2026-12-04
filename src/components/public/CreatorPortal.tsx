@@ -446,7 +446,7 @@ export const CreatorPortal: React.FC = () => {
                     >
                       <div className="flex items-start gap-3.5">
                         <img
-                          src={h.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                          src={h?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
                           alt={h.title}
                           className="w-20 h-20 rounded-xl object-cover shrink-0"
                         />
