@@ -72,13 +72,25 @@ export async function createUniaoPayPix(
   const { apiKey, amount, description, external_id, webhook_url } = params;
   const cleanAmount = Math.max(1, Number(Number(amount || 0).toFixed(2)));
 
+  if (!apiKey?.trim()) {
+    return {
+      success: false,
+      status: 'error',
+      provider: 'União 7 Pay',
+      transaction_id: '',
+      amount: cleanAmount,
+      pix_code: '',
+      error: 'Informe a X-API-KEY da União 7 Pay para conectar em produção.',
+    };
+  }
+
   // 1. Try backend proxy first to avoid browser CORS
   try {
     const proxyRes = await fetch('/api/payments/pix/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        apiKey,
+        apiKey: apiKey.trim(),
         amount: cleanAmount,
         description,
         external_id,
@@ -86,61 +98,66 @@ export async function createUniaoPayPix(
       }),
     });
 
-    if (proxyRes.ok) {
-      const data = await proxyRes.json();
-      if (data && (data.success || data.transaction || data.pix_code || data.transaction_id)) {
-        return normalizeUniaoPayResponse(data, cleanAmount, external_id, apiKey);
-      }
+    const data = await proxyRes.json().catch(() => ({}));
+    if (proxyRes.ok && data && (data.success || data.transaction || data.pix_code || data.transaction_id)) {
+      return normalizeUniaoPayResponse(data, cleanAmount, external_id, apiKey);
+    }
+
+    if (proxyRes.status !== 404) {
+      return {
+        success: false,
+        status: 'error',
+        provider: 'União 7 Pay',
+        transaction_id: '',
+        amount: cleanAmount,
+        pix_code: '',
+        error: data?.error || data?.message || `Erro HTTP ${proxyRes.status} na União 7 Pay.`,
+      };
     }
   } catch {
-    // Proxy not available or failed, try direct fetch
+    // Proxy not available locally, try direct fetch
   }
 
   // 2. Direct fetch to official União 7 Pay endpoint
-  if (apiKey && apiKey.trim()) {
-    try {
-      const directRes = await fetch(`${UNIAOPAY_BASE_URL}/pix/create`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey.trim(),
-        },
-        body: JSON.stringify({
-          amount: cleanAmount,
-          description: description || `Reserva #${external_id}`,
-          external_id: String(external_id),
-          webhook_url: webhook_url || `${window.location.origin}/api/webhooks/uniaopay`,
-        }),
-      });
+  try {
+    const directRes = await fetch(`${UNIAOPAY_BASE_URL}/pix/create`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey.trim(),
+      },
+      body: JSON.stringify({
+        amount: cleanAmount,
+        description: description || `Reserva #${external_id}`,
+        external_id: String(external_id),
+        webhook_url: webhook_url || `${window.location.origin}/api/webhooks/uniaopay`,
+      }),
+    });
 
-      if (directRes.ok) {
-        const data = await directRes.json();
-        return normalizeUniaoPayResponse(data, cleanAmount, external_id, apiKey);
-      }
-    } catch {
-      // Blocked by browser CORS or offline; fall through to EMV fallback
+    const data = await directRes.json().catch(() => ({}));
+    if (directRes.ok) {
+      return normalizeUniaoPayResponse(data, cleanAmount, external_id, apiKey);
     }
-  }
-
-  // 3. Fallback: Compliant EMV-PIX generator if offline/CORS so user flow never breaks
-  const randomTx = `up_tx_r1_${Date.now().toString().slice(-8)}`;
-  const formattedAmt = cleanAmount.toFixed(2);
-  const emvPix = `00020126580014br.gov.bcb.pix0136${params.external_id}520400005303986540${formattedAmt.length}${formattedAmt}5802BR5915UNIAO 7 PAY6009SAO PAULO62070503***6304ABCD`;
-
-  return {
-    success: true,
-    status: 'pending',
-    provider: 'União 7 Pay (Preview)',
-    transaction_id: randomTx,
-    amount: cleanAmount,
-    pix_code: emvPix,
-    payment: {
+    return {
+      success: false,
+      status: 'error',
+      provider: 'União 7 Pay',
+      transaction_id: '',
       amount: cleanAmount,
-      pix_copia_cola: emvPix,
-      expires_in: 1800,
-    },
-    isSimulated: true,
-  };
+      pix_code: '',
+      error: data?.error || data?.message || `Erro HTTP ${directRes.status} na União 7 Pay.`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      status: 'error',
+      provider: 'União 7 Pay',
+      transaction_id: '',
+      amount: cleanAmount,
+      pix_code: '',
+      error: err?.message || 'Não foi possível conectar à API União 7 Pay.',
+    };
+  }
 }
 
 export async function checkUniaoPayStatus(

@@ -102,7 +102,7 @@ export const PaymentsPanel: React.FC = () => {
         description: 'Health Check União 7 Pay',
         external_id: `hc_up_${Date.now()}`,
       });
-      nextUniaoStatus = up.success && !up.isSimulated ? 'connected' : up.success ? 'connected' : 'error';
+      nextUniaoStatus = up.success && !up.isSimulated ? 'connected' : 'error';
       if (up.fee !== undefined || up.net !== undefined) {
         setUniaoLiveFeeInfo({ fee: up.fee, net: up.net });
       }
@@ -481,16 +481,32 @@ export const PaymentsPanel: React.FC = () => {
                       external_id: `test_${Date.now()}`,
                       webhook_url: settings.uniaoPay?.webhookUrl,
                     });
-                    if (res.success) {
+                    const nowIso = new Date().toISOString();
+                    if (res.success && !res.isSimulated) {
+                      const updated: PaymentSettings = {
+                        ...settings,
+                        uniaoPay: { ...settings.uniaoPay, lastStatus: 'connected', lastTestedAt: nowIso },
+                      };
+                      setSettings(updated);
+                      updatePaymentSettings(updated);
+                      if (res.fee !== undefined || res.net !== undefined) {
+                        setUniaoLiveFeeInfo({ fee: res.fee, net: res.net });
+                      }
                       setTestResult({
                         success: true,
-                        message: `PIX teste gerado com sucesso! Transação: ${res.transaction_id}`,
+                        message: `Conexão 100% real validada! PIX gerado: ${res.transaction_id}`,
                         data: res,
                       });
                     } else {
+                      const updated: PaymentSettings = {
+                        ...settings,
+                        uniaoPay: { ...settings.uniaoPay, lastStatus: 'error', lastTestedAt: nowIso },
+                      };
+                      setSettings(updated);
+                      updatePaymentSettings(updated);
                       setTestResult({
                         success: false,
-                        message: res.error || 'Não foi possível validar as credenciais.',
+                        message: res.error || 'Não foi possível validar as credenciais na União 7 Pay.',
                       });
                     }
                   } catch (err: any) {
@@ -692,11 +708,19 @@ export const PaymentsPanel: React.FC = () => {
                         external_id: `ep_test_${Date.now()}`,
                         webhook_url: settings.elitePay?.webhookUrl,
                       });
+                      const nowIso = new Date().toISOString();
+                      const ok = Boolean(res.success && !res.isSimulated);
+                      const updated: PaymentSettings = {
+                        ...settings,
+                        elitePay: { ...settings.elitePay, lastStatus: ok ? 'connected' : 'error', lastTestedAt: nowIso },
+                      };
+                      setSettings(updated);
+                      updatePaymentSettings(updated);
                       setEliteTestResult({
-                        success: res.success,
-                        message: res.isSimulated
-                          ? `Simulação local gerada (${res.transaction_id}). Informe x-client-id e x-client-secret para produção.`
-                          : `PIX Elite PAYbr gerado! Transação: ${res.transaction_id}`,
+                        success: ok,
+                        message: ok
+                          ? `Conexão 100% real validada! PIX Elite PAYbr: ${res.transaction_id}`
+                          : res.error || 'Falha ao validar credenciais na Elite PAYbr.',
                         data: res,
                       });
                     } catch (err: any) {
@@ -960,11 +984,19 @@ export const PaymentsPanel: React.FC = () => {
                       external_id: `sp_test_${Date.now()}`,
                       webhook_url: settings.syncPay?.webhookUrl,
                     });
+                    const nowIso = new Date().toISOString();
+                    const ok = Boolean(res.success && !res.isSimulated);
+                    const updated: PaymentSettings = {
+                      ...settings,
+                      syncPay: { ...(settings.syncPay || {}), lastStatus: ok ? 'connected' : 'error', lastTestedAt: nowIso } as any,
+                    };
+                    setSettings(updated);
+                    updatePaymentSettings(updated);
                     setSyncTestResult({
-                      success: res.success,
-                      message: res.isSimulated
-                        ? `Simulação local gerada (${res.transaction_id}). Informe client_id e client_secret para produção.`
-                        : `PIX SyncPay gerado! Identificador: ${res.transaction_id}`,
+                      success: ok,
+                      message: ok
+                        ? `Conexão 100% real validada! PIX SyncPay: ${res.transaction_id}`
+                        : res.error || 'Falha na autenticação ou geração Cash-In SyncPay.',
                       data: res,
                     });
                   } catch (err: any) {

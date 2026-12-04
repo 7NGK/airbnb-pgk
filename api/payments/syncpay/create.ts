@@ -165,10 +165,14 @@ export default async function handler(req: any, res: any) {
     }
 
     const cashData: any = await cashRes.json().catch(() => ({}));
+    const detailedError = cashData?.errors
+      ? `${cashData?.message || 'Erro de validação'}: ${Object.values(cashData.errors).flat().join(' · ')}`
+      : cashData?.message || cashData?.error_description || cashData?.error;
+
     return res.status(cashRes.status).json({
       ...cashData,
       success: cashRes.ok && Boolean(cashData?.pix_code),
-      error: cashRes.ok ? undefined : cashData?.message || cashData?.error_description || cashData?.error,
+      error: cashRes.ok ? undefined : detailedError || `Erro HTTP ${cashRes.status} na SyncPay`,
     });
   } catch (err: any) {
     return res.status(502).json({

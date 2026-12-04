@@ -52,14 +52,26 @@ export async function createElitePayPix(
   const targetEndpoint = endpointUrl?.trim() || DEFAULT_ELITE_PAY_ENDPOINT;
   const cleanAmount = Math.max(1, Number(Number(amount || 0).toFixed(2)));
 
-  // 1. Try serverless proxy first (recommended by Elite PAYbr to keep x-client-secret server-to-server)
+  if (!apiKey?.trim() || !apiSecret?.trim()) {
+    return {
+      success: false,
+      status: 'error',
+      provider: 'Elite PAYbr',
+      transaction_id: '',
+      amount: cleanAmount,
+      pix_code: '',
+      error: 'Informe x-client-id e x-client-secret da Elite PAYbr para conectar em produção.',
+    };
+  }
+
+  // 1. Try serverless proxy first (keeps x-client-secret server-to-server)
   try {
     const proxyRes = await fetch('/api/payments/elitepay/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        apiKey,
-        apiSecret,
+        apiKey: apiKey.trim(),
+        apiSecret: apiSecret.trim(),
         endpointUrl: targetEndpoint,
         amount: cleanAmount,
         description,
@@ -70,84 +82,93 @@ export async function createElitePayPix(
       }),
     });
 
-    if (proxyRes.ok) {
-      const data = await proxyRes.json();
-      if (data && (data.success || data.copyPaste || data.transactionId || data.pix_code)) {
-        return {
-          success: true,
-          status: data.status || 'PENDENTE',
-          provider: 'Elite PAYbr',
-          transaction_id: data.transactionId || data.acquirerTransactionId || data.transaction_id || `ep_tx_${external_id}`,
-          amount: Number(data.valorOriginal || data.amount || cleanAmount),
-          net_amount: data.valorLiquido ? Number(data.valorLiquido) : undefined,
-          pix_code: data.copyPaste || data.pix_code || data.qr_code || '',
-          qr_base64: data.qrcodeUrl || data.qr_base64 || data.qrcode_base64,
-          expires_in: data.expires_in || 1800,
-        };
-      }
+    const data = await proxyRes.json().catch(() => ({}));
+    if (proxyRes.ok && data && (data.success || data.copyPaste || data.transactionId || data.pix_code)) {
+      return {
+        success: true,
+        status: data.status || 'PENDENTE',
+        provider: 'Elite PAYbr',
+        transaction_id: data.transactionId || data.acquirerTransactionId || data.transaction_id || `ep_tx_${external_id}`,
+        amount: Number(data.valorOriginal || data.amount || cleanAmount),
+        net_amount: data.valorLiquido ? Number(data.valorLiquido) : undefined,
+        pix_code: data.copyPaste || data.pix_code || data.qr_code || '',
+        qr_base64: data.qrcodeUrl || data.qr_base64 || data.qrcode_base64,
+        expires_in: data.expires_in || 1800,
+      };
+    }
+
+    if (proxyRes.status !== 404) {
+      return {
+        success: false,
+        status: 'error',
+        provider: 'Elite PAYbr',
+        transaction_id: '',
+        amount: cleanAmount,
+        pix_code: '',
+        error: data?.error || data?.message || `Erro HTTP ${proxyRes.status} na Elite PAYbr.`,
+      };
     }
   } catch {
     // Proxy unavailable in pure static/local mode; fall through to direct fetch
   }
 
   // 2. Direct API call if x-client-id and x-client-secret are configured
-  if (apiKey?.trim() && apiSecret?.trim()) {
-    try {
-      const bodyPayload: Record<string, any> = {
-        amount: cleanAmount,
-        description: description || `Reserva #${external_id}`,
-      };
-      if (customerName?.trim()) bodyPayload.payerName = customerName.trim();
-      const digitsDoc = customerDocument?.replace(/\D/g, '');
-      if (digitsDoc) bodyPayload.payerDocument = digitsDoc;
-      if (webhook_url?.startsWith('https://')) {
-        bodyPayload.projectWebhook = webhook_url.trim().slice(0, 600);
-      }
-
-      const directRes = await fetch(targetEndpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-client-id': apiKey.trim(),
-          'x-client-secret': apiSecret.trim(),
-        },
-        body: JSON.stringify(bodyPayload),
-      });
-
-      if (directRes.ok) {
-        const data = await directRes.json();
-        return {
-          success: true,
-          status: data.status || 'PENDENTE',
-          provider: 'Elite PAYbr',
-          transaction_id: data.transactionId || data.acquirerTransactionId || `ep_tx_${external_id}`,
-          amount: Number(data.valorOriginal || cleanAmount),
-          net_amount: data.valorLiquido ? Number(data.valorLiquido) : undefined,
-          pix_code: data.copyPaste || data.pix_code || '',
-          qr_base64: data.qrcodeUrl || data.qr_base64,
-          expires_in: 1800,
-        };
-      }
-    } catch {
-      // Fall through to local EMV PIX fallback
+  try {
+    const bodyPayload: Record<string, any> = {
+      amount: cleanAmount,
+      description: description || `Reserva #${external_id}`,
+    };
+    if (customerName?.trim()) bodyPayload.payerName = customerName.trim();
+    const digitsDoc = customerDocument?.replace(/\D/g, '');
+    if (digitsDoc) bodyPayload.payerDocument = digitsDoc;
+    if (webhook_url?.startsWith('https://')) {
+      bodyPayload.projectWebhook = webhook_url.trim().slice(0, 600);
     }
+
+    const directRes = await fetch(targetEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-client-id': apiKey.trim(),
+        'x-client-secret': apiSecret.trim(),
+      },
+      body: JSON.stringify(bodyPayload),
+    });
+
+    const data = await directRes.json().catch(() => ({}));
+    if (directRes.ok) {
+      return {
+        success: true,
+        status: data.status || 'PENDENTE',
+        provider: 'Elite PAYbr',
+        transaction_id: data.transactionId || data.acquirerTransactionId || `ep_tx_${external_id}`,
+        amount: Number(data.valorOriginal || cleanAmount),
+        net_amount: data.valorLiquido ? Number(data.valorLiquido) : undefined,
+        pix_code: data.copyPaste || data.pix_code || '',
+        qr_base64: data.qrcodeUrl || data.qr_base64,
+        expires_in: 1800,
+      };
+    }
+    return {
+      success: false,
+      status: 'error',
+      provider: 'Elite PAYbr',
+      transaction_id: '',
+      amount: cleanAmount,
+      pix_code: '',
+      error: data?.error || data?.message || `Erro HTTP ${directRes.status} na Elite PAYbr.`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      status: 'error',
+      provider: 'Elite PAYbr',
+      transaction_id: '',
+      amount: cleanAmount,
+      pix_code: '',
+      error: err?.message || 'Não foi possível conectar à API Elite PAYbr.',
+    };
   }
-
-  // 3. Compliant EMV PIX fallback when offline/unconfigured
-  const txId = `ep_sim_${external_id}_${Math.random().toString(36).slice(2, 8)}`;
-  const formattedAmt = cleanAmount.toFixed(2);
-  const emv = `00020126580014br.gov.bcb.pix0136${txId}520400005303986540${formattedAmt.length}${formattedAmt}5802BR5913ELITE PAYBR6009SAO PAULO62070503***6304ABCD`;
-
-  return {
-    success: true,
-    status: 'PENDENTE',
-    provider: 'Elite PAYbr (Preview)',
-    transaction_id: txId,
-    amount: cleanAmount,
-    pix_code: emv,
-    expires_in: 1800,
-    isSimulated: true,
-  };
 }
 
 export async function getElitePayBalance(apiKey: string, apiSecret: string): Promise<{ success: boolean; balance?: number; error?: string }> {
