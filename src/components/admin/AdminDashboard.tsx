@@ -265,9 +265,10 @@ export const AdminDashboard: React.FC = () => {
       checks.push({
         label: 'Gateway Elite PAYbr (PIX)',
         ok: epRes.success && Boolean(epRes.pix_code),
-        detail: epRes.isSimulated
-          ? `Simulação ativa (${epRes.transaction_id}). Configure x-client-id e x-client-secret para produção.`
-          : `PIX real gerado com sucesso! ID: ${epRes.transaction_id}`,
+        detail:
+          epRes.success && epRes.pix_code
+            ? `PIX real gerado com sucesso! ID: ${epRes.transaction_id}`
+            : epRes.error || 'Falha ao conectar na Elite PAYbr.',
       });
     }
 
@@ -283,9 +284,10 @@ export const AdminDashboard: React.FC = () => {
       checks.push({
         label: 'Gateway União 7 Pay (PIX)',
         ok: upRes.success && Boolean(upRes.pix_code),
-        detail: upRes.isSimulated
-          ? `Simulação ativa (${upRes.transaction_id}). Configure x-api-key para produção.`
-          : `PIX real gerado com sucesso! ID: ${upRes.transaction_id}`,
+        detail:
+          upRes.success && upRes.pix_code
+            ? `PIX real gerado com sucesso! ID: ${upRes.transaction_id}`
+            : upRes.error || 'Falha ao conectar na União 7 Pay.',
       });
     }
 
@@ -302,9 +304,10 @@ export const AdminDashboard: React.FC = () => {
       checks.push({
         label: 'Gateway SyncPay (PIX)',
         ok: spRes.success && Boolean(spRes.pix_code),
-        detail: spRes.isSimulated
-          ? `Simulação ativa (${spRes.transaction_id}). Configure client_id e client_secret para produção.`
-          : `PIX real gerado com sucesso! ID: ${spRes.transaction_id}`,
+        detail:
+          spRes.success && spRes.pix_code
+            ? `PIX real gerado com sucesso! ID: ${spRes.transaction_id}`
+            : spRes.error || 'Falha ao conectar na SyncPay.',
       });
     }
 
@@ -2614,7 +2617,7 @@ export const AdminDashboard: React.FC = () => {
                   Restaurar Imóveis Padrão
                 </h3>
                 <p className="text-xs text-red-700 dark:text-red-400">
-                  Restaura os imóveis padrão originais (como o Oásis no Deserto de Yucca Valley) e limpa as personalizações locais.
+                  Limpa os dados locais e restaura as configurações iniciais padrão do sistema.
                 </p>
                 <button
                   onClick={() => {

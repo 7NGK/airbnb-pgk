@@ -26,11 +26,9 @@ export async function sendTelegramNotification(
     new Set([primaryId, ...extraIds].filter((id): id is string => Boolean(id)))
   );
 
-  // If no credentials configured yet, we return simulated success with notice
   if (!token || targetChatIds.length === 0) {
     return {
       success: false,
-      simulated: true,
       error: 'Token do Bot ou Chat ID / ID de Usuário DM não configurados no painel Telegram.',
     };
   }

@@ -28,7 +28,7 @@ import { PaymentMethod, PaymentSettings, PixGatewayId } from '../../types';
 import { createUniaoPayPix } from '../../services/uniaoPayService';
 import { createElitePayPix, DEFAULT_ELITE_PAY_ENDPOINT, getElitePayBalance, getElitePayFees } from '../../services/elitePayService';
 import { checkSyncPayHealth, createSyncPayPix } from '../../services/syncPayService';
-import { calculateStayPricing, findNextAvailableDates } from '../../utils/bookingIntelligence';
+import { addDays, calculateStayPricing, findNextAvailableDates, toIsoDate } from '../../utils/bookingIntelligence';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { CustomSelect } from '../ui/CustomSelect';
 
@@ -150,12 +150,13 @@ export const PaymentsPanel: React.FC = () => {
 
   const activeHouse = houses.find((h) => h.id === selectedHouseId) || houses[0];
   const previewNights = Math.max(3, activeHouse?.pricing.minNights || 2);
+  const todayIso = toIsoDate(new Date());
   const previewDates = activeHouse
     ? findNextAvailableDates(activeHouse.id, leads, previewNights)
-    : { checkIn: '2026-12-05', checkOut: '2026-12-08' };
+    : { checkIn: addDays(todayIso, 1), checkOut: addDays(todayIso, 4) };
   const previewPricing = activeHouse
     ? calculateStayPricing(activeHouse.pricing, previewNights)
-    : { amountDueNow: 4060, grandTotal: 4060, amountDueAtProperty: 0, paymentMode: 'full_online' as const };
+    : { amountDueNow: 0, grandTotal: 0, amountDueAtProperty: 0, paymentMode: 'full_online' as const };
   const previewTotal = previewPricing.amountDueNow;
 
   const handleQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1704,7 +1705,7 @@ export const PaymentsPanel: React.FC = () => {
               /* Step 4 Preview: Real Voucher & Lock Credentials */
               <div className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase text-gray-400">Simular Status:</span>
+                  <span className="text-[10px] font-bold uppercase text-gray-400">Visualizar Status:</span>
                   <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[10px] font-bold">
                     <button
                       type="button"

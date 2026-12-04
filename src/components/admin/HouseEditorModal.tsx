@@ -67,29 +67,29 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const [baths, setBaths] = useState(house?.specs.baths || 1);
 
   // Rating & Badge
-  const [rating, setRating] = useState(house?.rating || 4.97);
-  const [reviewsCount, setReviewsCount] = useState(house?.reviewsCount || 156);
-  const [isGuestFavorite, setIsGuestFavorite] = useState(house?.isGuestFavorite ?? true);
+  const [rating, setRating] = useState(house?.rating ?? 5.0);
+  const [reviewsCount, setReviewsCount] = useState(house?.reviewsCount ?? 0);
+  const [isGuestFavorite, setIsGuestFavorite] = useState(house?.isGuestFavorite ?? false);
 
   // Host / Seller info
-  const [hostName, setHostName] = useState(house?.host.name || 'Jessica');
-  const [hostPhoto, setHostPhoto] = useState(house?.host.photoUrl || ASSETS.HOST_JESSICA);
-  const [isSuperhost, setIsSuperhost] = useState(house?.host.isSuperhost ?? true);
-  const [hostExperience, setHostExperience] = useState(house?.host.experience || '2 anos hospedando');
+  const [hostName, setHostName] = useState(house?.host.name || creatorProfile?.name || '');
+  const [hostPhoto, setHostPhoto] = useState(house?.host.photoUrl || '');
+  const [isSuperhost, setIsSuperhost] = useState(house?.host.isSuperhost ?? false);
+  const [hostExperience, setHostExperience] = useState(house?.host.experience || '');
   const [hostBio, setHostBio] = useState(house?.host.bio || '');
-  const [hostWork, setHostWork] = useState(house?.host.work || 'Anfitrião profissional · Gestão de estadias exclusivas');
-  const [hostCuriosity, setHostCuriosity] = useState(house?.host.curiosity || 'Self check-in automatizado & suporte dedicado');
+  const [hostWork, setHostWork] = useState(house?.host.work || '');
+  const [hostCuriosity, setHostCuriosity] = useState(house?.host.curiosity || '');
   const [hostResponseRate, setHostResponseRate] = useState(house?.host.responseRate || '100%');
   const [hostResponseTime, setHostResponseTime] = useState(house?.host.responseTime || 'Responde em até 1 hora');
-  const [hostTotalReviews, setHostTotalReviews] = useState<number>(house?.host.totalReviewsCount ?? house?.reviewsCount ?? 156);
-  const [hostRating, setHostRating] = useState<number>(house?.host.hostRating ?? house?.rating ?? 4.97);
+  const [hostTotalReviews, setHostTotalReviews] = useState<number>(house?.host.totalReviewsCount ?? house?.reviewsCount ?? 0);
+  const [hostRating, setHostRating] = useState<number>(house?.host.hostRating ?? house?.rating ?? 5.0);
   const [urgencyBadgeText, setUrgencyBadgeText] = useState(house?.urgencyBadgeText || '');
 
   // Pricing
-  const [pricePerNight, setPricePerNight] = useState(house?.pricing.pricePerNight || 1200);
-  const [cleaningFee, setCleaningFee] = useState(house?.pricing.cleaningFee || 280);
-  const [serviceFeeRate, setServiceFeeRate] = useState(house?.pricing.serviceFeeRate || 0.05);
-  const [minNights, setMinNights] = useState(house?.pricing.minNights || 2);
+  const [pricePerNight, setPricePerNight] = useState(house?.pricing.pricePerNight ?? 0);
+  const [cleaningFee, setCleaningFee] = useState(house?.pricing.cleaningFee ?? 0);
+  const [serviceFeeRate, setServiceFeeRate] = useState(house?.pricing.serviceFeeRate ?? 0);
+  const [minNights, setMinNights] = useState(house?.pricing.minNights || 1);
   const [paymentMode, setPaymentMode] = useState<'full_online' | 'fee_online_rest_at_property'>(
     house?.pricing.paymentMode || 'full_online'
   );
@@ -98,29 +98,26 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   );
 
   // Images
-  const [images, setImages] = useState<string[]>(
-    house?.images || [ASSETS.DEFAULT_HOUSE_COVER]
-  );
+  const [images, setImages] = useState<string[]>(house?.images || []);
   const [newImageUrl, setNewImageUrl] = useState('');
 
   // Amenities
   const [amenitiesText, setAmenitiesText] = useState(
-    house?.amenities.join('\n') ||
-      'Wi-Fi ultrarrápido (500 Mbps)\nSpa / Jacuzzi aquecido privativo\nPiscina com vista panorâmica\nAr-condicionado e aquecimento\nCozinha completa gourmet\nEstacionamento gratuito\nFechadura eletrônica inteligente\nTV 65" 4K com streaming'
+    house?.amenities.join('\n') || ''
   );
 
   // CheckIn Secret & Rules
-  const [lockPassword, setLockPassword] = useState(house?.checkInSecret.lockPassword || '8924#');
-  const [wifiNetwork, setWifiNetwork] = useState(house?.checkInSecret.wifiNetwork || 'HostSmart_Oasis_5G');
-  const [wifiPassword, setWifiPassword] = useState(house?.checkInSecret.wifiPassword || 'oasis2026');
+  const [lockPassword, setLockPassword] = useState(house?.checkInSecret.lockPassword || '');
+  const [wifiNetwork, setWifiNetwork] = useState(house?.checkInSecret.wifiNetwork || '');
+  const [wifiPassword, setWifiPassword] = useState(house?.checkInSecret.wifiPassword || '');
   const [specialInstructions, setSpecialInstructions] = useState(
-    house?.checkInSecret.specialInstructions || 'Digite o código seguido de # na fechadura inteligente.'
+    house?.checkInSecret.specialInstructions || ''
   );
 
-  const [address, setAddress] = useState(house?.location.address || 'Yucca Valley, Califórnia');
-  const [city, setCity] = useState(house?.location.city || 'Yucca Valley');
-  const [state, setState] = useState(house?.location.state || 'Califórnia');
-  const [country, setCountry] = useState(house?.location.country || 'Estados Unidos');
+  const [address, setAddress] = useState(house?.location.address || '');
+  const [city, setCity] = useState(house?.location.city || '');
+  const [state, setState] = useState(house?.location.state || '');
+  const [country, setCountry] = useState(house?.location.country || 'Brasil');
   const [neighborhoodDescription, setNeighborhoodDescription] = useState(
     house?.location.neighborhoodDescription || ''
   );
@@ -133,33 +130,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const [smokingAllowed, setSmokingAllowed] = useState(house?.houseRules.smokingAllowed ?? false);
 
   // Reviews & Comments
-  const [reviews, setReviews] = useState<HouseReview[]>(
-    house?.reviews || [
-      {
-        id: 'rev-1',
-        authorName: 'Eric',
-        authorLocation: 'McKinney, EUA',
-        authorAvatarUrl: ASSETS.REVIEWER_ERIC,
-        rating: 5,
-        dateText: '2 meses atrás',
-        tripType: 'Viajou com crianças',
-        comment:
-          'Uma das melhores acomodações em que ficamos no Airbnb. Só gostaríamos de ter ficado mais dias, pois há muito para ver e fazer na região. Não vemos a hora de voltar.',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'rev-2',
-        authorName: 'Theo',
-        authorLocation: 'Annecy, França',
-        authorAvatarUrl: ASSETS.REVIEWER_THEO,
-        rating: 5,
-        dateText: '2 meses atrás',
-        comment:
-          'Simplesmente excepcional. O chalé é novo e limpo. Um local incrível que transmite paz e sossego. Se tiver a nossa sorte e o céu estiver sem nuvens, você pode ver a Via Láctea e acordar com um nascer do sol lindo.',
-        createdAt: new Date().toISOString(),
-      },
-    ]
-  );
+  const [reviews, setReviews] = useState<HouseReview[]>(house?.reviews || []);
 
   // New Review form state
   const [newAuthorName, setNewAuthorName] = useState('');
