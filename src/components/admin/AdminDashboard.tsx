@@ -397,8 +397,8 @@ export const AdminDashboard: React.FC = () => {
     setActiveView('public_view');
   };
 
-  // Active house selected
-  const activeHouse = houses.find((h) => h.id === selectedHouseId) || houses[0];
+  // Active house selected (null when none created yet)
+  const activeHouse = houses.find((h) => h.id === selectedHouseId) || houses[0] || null;
 
   const navItems: Array<{
     id: 'overview' | 'houses' | 'leads' | 'profiles' | 'payments' | 'telegram' | 'settings';
@@ -461,16 +461,26 @@ export const AdminDashboard: React.FC = () => {
             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
               Imóvel Ativo
             </label>
-            <CustomSelect
-              size="sm"
-              value={selectedHouseId}
-              onChange={(val) => setSelectedHouseId(val)}
-              options={houses.map((h) => ({
-                value: h.id,
-                label: h.title,
-                subtitle: `${h.location.city} · R$ ${h.pricing.pricePerNight.toLocaleString('pt-BR')}/noite`,
-              }))}
-            />
+            {houses.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => setEditingHouse('new')}
+                className="w-full py-2 px-3 rounded-xl border border-dashed border-slate-700 text-xs font-semibold text-slate-400 hover:text-white hover:border-[#E61E4D] transition-colors text-left cursor-pointer"
+              >
+                + Criar primeiro imóvel
+              </button>
+            ) : (
+              <CustomSelect
+                size="sm"
+                value={selectedHouseId}
+                onChange={(val) => setSelectedHouseId(val)}
+                options={houses.map((h) => ({
+                  value: h.id,
+                  label: h.title,
+                  subtitle: `${h.location.city} · R$ ${h.pricing.pricePerNight.toLocaleString('pt-BR')}/noite`,
+                }))}
+              />
+            )}
           </div>
         </div>
 
@@ -539,8 +549,9 @@ export const AdminDashboard: React.FC = () => {
 
           {/* Quick Action: Ver Mockup iPhone */}
           <button
-            onClick={() => handleQuickPreview(activeHouse.id)}
-            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${isDark
+            disabled={!activeHouse}
+            onClick={() => activeHouse && handleQuickPreview(activeHouse.id)}
+            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer disabled:opacity-40 ${isDark
                 ? 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 text-slate-200'
                 : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
               }`}
@@ -551,8 +562,9 @@ export const AdminDashboard: React.FC = () => {
 
           {/* Quick Action: Ver como Lead */}
           <button
-            onClick={() => handleOpenPublic(activeHouse.id)}
-            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${isDark
+            disabled={!activeHouse}
+            onClick={() => activeHouse && handleOpenPublic(activeHouse.id)}
+            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer disabled:opacity-40 ${isDark
                 ? 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 text-slate-200'
                 : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
               }`}
@@ -680,8 +692,9 @@ export const AdminDashboard: React.FC = () => {
               <span className="hidden sm:inline">{isSyncingManual ? 'Sincronizando...' : 'Sincronizar'}</span>
             </button>
             <button
-              onClick={() => copyLeadLink(activeHouse)}
-              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${isDark
+              disabled={!activeHouse}
+              onClick={() => activeHouse && copyLeadLink(activeHouse)}
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer disabled:opacity-40 ${isDark
                   ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                   : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
                 }`}
@@ -692,8 +705,9 @@ export const AdminDashboard: React.FC = () => {
             </button>
 
             <button
-              onClick={() => handleQuickPreview(activeHouse.id)}
-              className="px-3 py-1.5 bg-[#E61E4D] hover:bg-[#D70466] active:scale-95 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+              disabled={!activeHouse}
+              onClick={() => activeHouse && handleQuickPreview(activeHouse.id)}
+              className="px-3 py-1.5 bg-[#E61E4D] hover:bg-[#D70466] active:scale-95 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40"
             >
               <Smartphone className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Mockup iPhone</span>

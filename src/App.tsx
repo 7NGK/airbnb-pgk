@@ -26,8 +26,8 @@ function AppContent() {
   const [blockedSlugMessage, setBlockedSlugMessage] = useState<string | null>(null);
   const hasSyncedInitialUrl = useRef(false);
 
-  // Active selected house
-  const selectedHouse = houses.find((h) => h.id === selectedHouseId) || houses[0];
+  // Active selected house (null when no house has been created yet)
+  const selectedHouse = houses.find((h) => h.id === selectedHouseId) || houses[0] || null;
 
   // Intelligent Synchronized Browser Page Title per View & Created House
   useEffect(() => {
@@ -176,6 +176,21 @@ function AppContent() {
 
           {/* Frame Container */}
           <div className="flex-1 overflow-auto flex items-center justify-center p-2 sm:p-4">
+            {!selectedHouse ? (
+              <div className="max-w-sm p-6 rounded-2xl bg-slate-950 border border-slate-800 text-center text-white space-y-3">
+                <h3 className="text-sm font-bold">Nenhuma hospedagem criada ainda</h3>
+                <p className="text-xs text-slate-400">
+                  Crie seu primeiro anúncio no Painel Admin ou Portal do Criador para visualizar no Preview iPhone.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('admin_dashboard')}
+                  className="px-4 py-2 bg-[#E61E4D] hover:bg-[#D70466] rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Ir ao Painel Admin
+                </button>
+              </div>
+            ) : (
             <IPhoneDeviceFrame
               onOpenNewTab={() => setActiveView('public_view')}
             >
@@ -205,6 +220,7 @@ function AppContent() {
                 />
               )}
             </IPhoneDeviceFrame>
+            )}
           </div>
         </div>
       )}
@@ -264,6 +280,34 @@ function AppContent() {
                   HostSmart · Acesso Blindado
                 </div>
               </div>
+            ) : !selectedHouse ? (
+              <div className="min-h-screen flex flex-col items-center justify-center p-8 text-center bg-slate-950 text-white space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-[#E61E4D]/15 border border-[#E61E4D]/30 flex items-center justify-center text-[#E61E4D]">
+                  <LayoutDashboard className="w-8 h-8" />
+                </div>
+                <h1 className="text-xl font-extrabold tracking-tight">Nenhuma Hospedagem Publicada</h1>
+                <p className="text-xs text-slate-400 leading-relaxed max-w-xs">
+                  Ainda não existem links de hospedagem criados. Acesse o Painel Admin ou o Portal do Criador para publicar a primeira casa.
+                </p>
+                {!isDirectLead && (
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('admin_dashboard')}
+                      className="px-4 py-2 bg-[#E61E4D] hover:bg-[#D70466] rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      Painel Admin
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('creator_portal')}
+                      className="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      Portal do Criador
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : showingReviews || activeView === 'reviews_view' ? (
               <HouseReviewsView
                 house={selectedHouse}
@@ -284,7 +328,7 @@ function AppContent() {
             )}
 
             {/* Mobile native full-screen booking flow for leads */}
-            {isBookingOpen && (
+            {isBookingOpen && selectedHouse && (
               <BookingFlowModal
                 house={selectedHouse}
                 isOpen={isBookingOpen}

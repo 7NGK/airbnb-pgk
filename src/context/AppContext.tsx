@@ -207,7 +207,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [houses, setHouses] = useState<HouseListing[]>(() => {
-    const loaded = readStorage<HouseListing[]>(STORAGE_KEYS.HOUSES, INITIAL_HOUSES).map(normalizeHouseAssets);
+    const LEGACY_DEMO_IDS = new Set(['casa-yucca-oasis', 'casa-buzios-infinita']);
+    const loaded = readStorage<HouseListing[]>(STORAGE_KEYS.HOUSES, INITIAL_HOUSES)
+      .filter((h) => !LEGACY_DEMO_IDS.has(h.id))
+      .map(normalizeHouseAssets);
     const initialLeads = readStorage<LeadBooking[]>(STORAGE_KEYS.LEADS, INITIAL_LEADS);
     return syncHouseMetricsFromLeads(loaded, initialLeads);
   });
@@ -290,8 +293,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'local' | 'cloud_memory' | 'cloud_kv' | 'syncing'>('local');
 
   const [selectedHouseId, setSelectedHouseId] = useState<string>(() => {
-    const loaded = readStorage<HouseListing[]>(STORAGE_KEYS.HOUSES, INITIAL_HOUSES);
-    return loaded[0]?.id || 'casa-yucca-oasis';
+    const LEGACY_DEMO_IDS = new Set(['casa-yucca-oasis', 'casa-buzios-infinita']);
+    const loaded = readStorage<HouseListing[]>(STORAGE_KEYS.HOUSES, INITIAL_HOUSES).filter(
+      (h) => !LEGACY_DEMO_IDS.has(h.id)
+    );
+    return loaded[0]?.id || '';
   });
 
   const [activeView, setActiveView] = useState<'admin_dashboard' | 'public_view' | 'device_preview' | 'checkout' | 'reviews_view' | 'creator_portal'>('admin_dashboard');
@@ -419,8 +425,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const store = json.store;
         isApplyingRemoteSync.current = true;
         try {
-          if (Array.isArray(store.houses) && store.houses.length > 0) {
-            setHouses((store.houses as HouseListing[]).map(normalizeHouseAssets));
+          if (Array.isArray(store.houses)) {
+            const LEGACY_DEMO_IDS = new Set(['casa-yucca-oasis', 'casa-buzios-infinita']);
+            setHouses(
+              (store.houses as HouseListing[])
+                .filter((h) => !LEGACY_DEMO_IDS.has(h.id))
+                .map(normalizeHouseAssets)
+            );
           }
           if (Array.isArray(store.leads)) {
             setLeads((store.leads as LeadBooking[]).map(normalizeLeadAssets));
@@ -1215,7 +1226,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPaymentSettings(INITIAL_PAYMENT_SETTINGS);
     setTelegramSettings(INITIAL_TELEGRAM_SETTINGS);
     setNotificationLogs([]);
-    setSelectedHouseId(INITIAL_HOUSES[0].id);
+    setSelectedHouseId('');
   };
 
   const exportDatabase = () => {
