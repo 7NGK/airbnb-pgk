@@ -34,6 +34,7 @@ import { HousePublicView } from '../public/HousePublicView';
 import { HouseReviewsView } from '../public/HouseReviewsView';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { CustomSelect } from '../ui/CustomSelect';
+import { BrandLogo } from '../ui/BrandLogo';
 
 interface HouseEditorModalProps {
   house?: HouseListing | null; // null means create new house
@@ -559,27 +560,27 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
     onClose();
   };
 
+  const currentStepIndex = Math.max(0, tabOrder.indexOf(activeTab));
+  const stepProgressPercent = Math.round(((currentStepIndex + 1) / tabOrder.length) * 100);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-7xl bg-white dark:bg-[#0f172a] rounded-3xl shadow-2xl flex flex-col max-h-[94vh] overflow-hidden border border-slate-200 dark:border-slate-800">
-        {/* Modal Top Header */}
-        <div className="px-5 sm:px-6 py-3.5 border-b border-slate-800 flex items-center justify-between bg-[#0f172a] text-white shrink-0 gap-3">
+    <div className="fixed inset-0 z-50 w-full h-[100dvh] bg-white dark:bg-[#0f172a] flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] animate-in fade-in duration-150">
+      <div className="relative w-full h-full flex flex-col overflow-hidden">
+        {/* Full-Screen Wizard Top Header */}
+        <div className="px-4 sm:px-6 py-3 border-b border-slate-800 flex items-center justify-between bg-[#0f172a] text-white shrink-0 gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#E61E4D] to-[#FF5A5F] flex items-center justify-center shrink-0 shadow-md shadow-pink-500/20">
-              <Home className="w-4 h-4 text-white" />
-            </div>
+            <BrandLogo size="sm" showWordmark={false} />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-sm sm:text-base font-bold truncate">
-                  {isEditing ? `Editar Anúncio: ${title || house.title}` : 'Criar Nova Casa / Anúncio Único'}
+                  {isEditing ? `Editar Anúncio: ${title || house.title}` : 'Criar Novo Link de Hospedagem'}
                 </h2>
-                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Preview Sincronizado
+                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
+                  Etapa {currentStepIndex + 1} de {tabOrder.length}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 truncate">
-                Edite dados, fotos, anfitrião, preços e acesso com visualização em tempo real
+                Preencha cada etapa com visualização ao vivo do seu anúncio
               </p>
             </div>
           </div>
@@ -609,6 +610,14 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
+        </div>
+
+        {/* Animated Step Progress Bar */}
+        <div className="w-full h-1.5 bg-slate-800 shrink-0 overflow-hidden">
+          <div
+            className="h-full bg-gradient-to-r from-[#E61E4D] via-[#FF385C] to-emerald-400 transition-all duration-300 ease-out"
+            style={{ width: `${stepProgressPercent}%` }}
+          />
         </div>
 
         {/* Navigation Stepper Tabs (Compact & Never Cut Off) */}

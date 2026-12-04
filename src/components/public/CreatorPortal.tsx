@@ -34,6 +34,7 @@ import { buildHouseLeadPath } from '../../utils/security';
 import { usePageShield } from '../../utils/pageShield';
 import { HouseEditorModal } from '../admin/HouseEditorModal';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { BrandLogo } from '../ui/BrandLogo';
 
 export const CreatorPortal: React.FC = () => {
   const {
@@ -136,10 +137,10 @@ export const CreatorPortal: React.FC = () => {
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Vitrine</span>
           </button>
+          <BrandLogo size="sm" showWordmark={false} />
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold text-white truncate flex items-center gap-2">
-              <Shield className="w-4 h-4 text-[#E61E4D] shrink-0" />
-              <span>Portal do Criador de Hospedagens</span>
+            <h1 className="text-sm sm:text-base font-extrabold text-white truncate">
+              Portal do Criador de Hospedagens
             </h1>
             <p className="text-[11px] text-slate-400 truncate">
               Ambiente blindado & sincronizado ao vivo com o Admin Supremo

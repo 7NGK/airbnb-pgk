@@ -59,6 +59,7 @@ import {
 } from '../../utils/security';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { CustomSelect } from '../ui/CustomSelect';
+import { BrandLogo } from '../ui/BrandLogo';
 import { HouseEditorModal } from './HouseEditorModal';
 import { LeadEditorModal } from './LeadEditorModal';
 import { PaymentsPanel } from './PaymentsPanel';
@@ -245,8 +246,8 @@ export const AdminDashboard: React.FC = () => {
         activeLinks.length === 0
           ? 'Nenhum link ativo publicado no momento.'
           : validSigned
-          ? 'Todos os links possuem assinatura criptográfica e tarifação válida.'
-          : 'Há links sem assinatura ou com diária inválida.',
+            ? 'Todos os links possuem assinatura criptográfica e tarifação válida.'
+            : 'Há links sem assinatura ou com diária inválida.',
     });
 
     // 3. Test Elite PAYbr if enabled
@@ -385,27 +386,26 @@ export const AdminDashboard: React.FC = () => {
     badge?: number;
     hasAlert?: boolean;
   }> = [
-    { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
-    { id: 'houses', label: 'Minhas Casas', icon: Home, badge: houses.length },
-    { id: 'leads', label: 'Leads & Reservas', icon: Users, badge: leads.length, hasAlert: inReviewCount > 0 },
-    { id: 'profiles', label: 'Perfis & Permissões', icon: Shield, badge: leadAccounts.length, hasAlert: pendingCreatorsCount > 0 },
-    { id: 'payments', label: 'Formas de Pagamento', icon: CreditCard },
-    { id: 'telegram', label: 'Bot Telegram', icon: Send },
-    { id: 'settings', label: 'Sincronização & Backup', icon: Settings },
-  ];
+      { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
+      { id: 'houses', label: 'Minhas Casas', icon: Home, badge: houses.length },
+      { id: 'leads', label: 'Leads & Reservas', icon: Users, badge: leads.length, hasAlert: inReviewCount > 0 },
+      { id: 'profiles', label: 'Perfis & Permissões', icon: Shield, badge: leadAccounts.length, hasAlert: pendingCreatorsCount > 0 },
+      { id: 'payments', label: 'Formas de Pagamento', icon: CreditCard },
+      { id: 'telegram', label: 'Bot Telegram', icon: Send },
+      { id: 'settings', label: 'Sincronização & Backup', icon: Settings },
+    ];
 
   const isDark = theme === 'dark';
 
   return (
     <div
-      className={`min-h-screen flex antialiased transition-colors duration-200 ${
-        isDark ? 'bg-[#0b0f19] text-slate-100' : 'bg-slate-50 text-slate-800'
-      }`}
+      className={`min-h-screen flex antialiased transition-colors duration-200 ${isDark ? 'bg-[#0b0f19] text-slate-100' : 'bg-slate-50 text-slate-800'
+        }`}
     >
       {/* =========================================================================
           1. BARRA LATERAL (SIDEBAR DE NAVEGAÇÃO MODERNA DO SISTEMA)
       ========================================================================= */}
-      
+
       {/* Mobile Backdrop */}
       {mobileSidebarOpen && (
         <div
@@ -416,30 +416,16 @@ export const AdminDashboard: React.FC = () => {
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed md:sticky top-0 h-screen w-64 z-50 flex flex-col justify-between shrink-0 transition-transform duration-200 border-r ${
-          mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        } ${
-          isDark
+        className={`fixed md:sticky top-0 h-screen w-64 z-50 flex flex-col justify-between shrink-0 transition-transform duration-200 border-r ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+          } ${isDark
             ? 'bg-[#0f172a] border-slate-800 text-slate-200'
             : 'bg-white border-slate-200/90 text-slate-700'
-        }`}
+          }`}
       >
         {/* Top Header & Brand */}
         <div className="p-4 sm:p-5 flex flex-col gap-4 border-b border-slate-200/60 dark:border-slate-800">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#E61E4D] to-[#FF5A5F] flex items-center justify-center font-extrabold text-white text-xl shadow-md shadow-red-500/20 shrink-0">
-                H
-              </div>
-              <div>
-                <span className="text-base font-extrabold tracking-tight block leading-tight text-slate-900 dark:text-white">
-                  HostSmart
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                  Gestão de Locações
-                </span>
-              </div>
-            </div>
+            <BrandLogo size="md" subtitle="Gestão de Locações" />
 
             <button
               onClick={() => setMobileSidebarOpen(false)}
@@ -482,15 +468,14 @@ export const AdminDashboard: React.FC = () => {
                   setActiveTab(item.id);
                   setMobileSidebarOpen(false);
                 }}
-                className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                  isActive
+                className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${isActive
                     ? isDark
                       ? 'bg-[#E61E4D]/15 text-pink-400 border border-[#E61E4D]/30 shadow-xs'
                       : 'bg-pink-50 text-[#E61E4D] border border-pink-200/60 shadow-xs'
                     : isDark
-                    ? 'hover:bg-slate-800/70 text-slate-300 hover:text-white'
-                    : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'
-                }`}
+                      ? 'hover:bg-slate-800/70 text-slate-300 hover:text-white'
+                      : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <div className="flex items-center gap-2.5">
                   <Icon className={`w-4 h-4 ${isActive ? 'text-[#E61E4D]' : 'text-slate-400'}`} />
@@ -503,13 +488,12 @@ export const AdminDashboard: React.FC = () => {
                   )}
                   {item.badge !== undefined && (
                     <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
-                        isActive
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${isActive
                           ? 'bg-[#E61E4D] text-white'
                           : isDark
-                          ? 'bg-slate-800 text-slate-400'
-                          : 'bg-slate-200/70 text-slate-600'
-                      }`}
+                            ? 'bg-slate-800 text-slate-400'
+                            : 'bg-slate-200/70 text-slate-600'
+                        }`}
                     >
                       {item.badge}
                     </span>
@@ -535,11 +519,10 @@ export const AdminDashboard: React.FC = () => {
           {/* Quick Action: Ver Mockup iPhone */}
           <button
             onClick={() => handleQuickPreview(activeHouse.id)}
-            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${
-              isDark
+            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${isDark
                 ? 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 text-slate-200'
                 : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
-            }`}
+              }`}
           >
             <Smartphone className="w-3.5 h-3.5 text-[#FF5A5F]" />
             <span>Preview no iPhone</span>
@@ -548,11 +531,10 @@ export const AdminDashboard: React.FC = () => {
           {/* Quick Action: Ver como Lead */}
           <button
             onClick={() => handleOpenPublic(activeHouse.id)}
-            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${
-              isDark
+            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer ${isDark
                 ? 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 text-slate-200'
                 : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
-            }`}
+              }`}
           >
             <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
             <span>Página do Lead</span>
@@ -570,8 +552,8 @@ export const AdminDashboard: React.FC = () => {
                   {cloudSyncStatus === 'cloud_kv'
                     ? 'Nuvem Vercel KV Ativa'
                     : cloudSyncStatus === 'cloud_memory'
-                    ? 'Nuvem Vercel Ativa'
-                    : 'Sincronização 100% Ativa'}
+                      ? 'Nuvem Vercel Ativa'
+                      : 'Sincronização 100% Ativa'}
                 </span>
               </div>
               <span className="text-[10px] font-mono text-slate-400">
@@ -582,19 +564,17 @@ export const AdminDashboard: React.FC = () => {
 
           {/* Black vs White Mode Toggle */}
           <div className="pt-1">
-            <div className={`p-1 rounded-xl flex items-center gap-1 border ${
-              isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'
-            }`}>
+            <div className={`p-1 rounded-xl flex items-center gap-1 border ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'
+              }`}>
               <button
                 type="button"
                 onClick={() => {
                   if (theme === 'dark') toggleTheme();
                 }}
-                className={`flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  !isDark
+                className={`flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${!isDark
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <Sun className="w-3 h-3 text-amber-500" />
                 <span>White</span>
@@ -605,11 +585,10 @@ export const AdminDashboard: React.FC = () => {
                 onClick={() => {
                   if (theme === 'light') toggleTheme();
                 }}
-                className={`flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  isDark
+                className={`flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${isDark
                     ? 'bg-slate-800 text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <Moon className="w-3 h-3 text-sky-400" />
                 <span>Black</span>
@@ -625,11 +604,10 @@ export const AdminDashboard: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         {/* Top Header Bar */}
         <header
-          className={`h-16 px-4 sm:px-6 border-b flex items-center justify-between sticky top-0 z-30 transition-colors backdrop-blur-md ${
-            isDark
+          className={`h-16 px-4 sm:px-6 border-b flex items-center justify-between sticky top-0 z-30 transition-colors backdrop-blur-md ${isDark
               ? 'bg-[#0f172a]/95 border-slate-800 text-white'
               : 'bg-white/95 border-slate-200/90 text-slate-900'
-          }`}
+            }`}
         >
           <div className="flex items-center gap-3">
             <button
@@ -671,11 +649,10 @@ export const AdminDashboard: React.FC = () => {
               type="button"
               onClick={handleManualSync}
               disabled={isSyncingManual}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-60 ${
-                isDark
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-60 ${isDark
                   ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25'
                   : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-              }`}
+                }`}
               title="Sincronizar todos os dados, links e gateways agora"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingManual ? 'animate-spin' : ''}`} />
@@ -683,11 +660,10 @@ export const AdminDashboard: React.FC = () => {
             </button>
             <button
               onClick={() => copyLeadLink(activeHouse)}
-              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                isDark
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${isDark
                   ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                   : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-              }`}
+                }`}
               title="Copiar link do imóvel ativo"
             >
               <Link2 className="w-3.5 h-3.5 text-[#E61E4D]" />
@@ -744,9 +720,8 @@ export const AdminDashboard: React.FC = () => {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* 1. Faturamento Confirmado */}
                 <div
-                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${
-                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                  }`}
+                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                    }`}
                 >
                   <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
                     Faturamento Confirmado
@@ -762,9 +737,8 @@ export const AdminDashboard: React.FC = () => {
 
                 {/* 2. Reservas Confirmadas */}
                 <div
-                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${
-                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                  }`}
+                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                    }`}
                 >
                   <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
                     Reservas Confirmadas
@@ -779,9 +753,8 @@ export const AdminDashboard: React.FC = () => {
 
                 {/* 3. Leads em Andamento */}
                 <div
-                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${
-                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                  }`}
+                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                    }`}
                 >
                   <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
                     Leads em Andamento
@@ -796,9 +769,8 @@ export const AdminDashboard: React.FC = () => {
 
                 {/* 4. Casas Cadastradas */}
                 <div
-                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${
-                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                  }`}
+                  className={`p-5 rounded-2xl border shadow-xs transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                    }`}
                 >
                   <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
                     Casas Cadastradas
@@ -814,11 +786,10 @@ export const AdminDashboard: React.FC = () => {
 
               {/* Inteligência HostSmart: Insights & Ações Rápidas */}
               <div
-                className={`p-4 sm:p-5 rounded-2xl border shadow-xs transition-colors ${
-                  isDark
+                className={`p-4 sm:p-5 rounded-2xl border shadow-xs transition-colors ${isDark
                     ? 'bg-gradient-to-r from-[#131c2e] via-[#172036] to-[#131c2e] border-slate-800'
                     : 'bg-gradient-to-r from-white via-pink-50/30 to-white border-slate-200'
-                }`}
+                  }`}
               >
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="flex items-start gap-3">
@@ -891,11 +862,10 @@ export const AdminDashboard: React.FC = () => {
               {/* Leads em Tempo Real (Preenchimento ao Vivo) */}
               {activeLiveSessions.length > 0 && (
                 <div
-                  className={`p-5 rounded-2xl border shadow-xs space-y-3 transition-colors ${
-                    isDark
+                  className={`p-5 rounded-2xl border shadow-xs space-y-3 transition-colors ${isDark
                       ? 'bg-[#131c2e] border-emerald-500/30'
                       : 'bg-white border-emerald-200'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -913,9 +883,8 @@ export const AdminDashboard: React.FC = () => {
                     {activeLiveSessions.map((session) => (
                       <div
                         key={session.sessionId}
-                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
-                          isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
-                        }`}
+                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
+                          }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <strong className="text-slate-900 dark:text-white truncate">
@@ -954,9 +923,8 @@ export const AdminDashboard: React.FC = () => {
 
               {/* Featured House Highlight Box */}
               <div
-                className={`p-5 rounded-2xl border shadow-xs flex flex-col md:flex-row items-center justify-between gap-5 transition-colors ${
-                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                }`}
+                className={`p-5 rounded-2xl border shadow-xs flex flex-col md:flex-row items-center justify-between gap-5 transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
               >
                 <div className="flex items-center gap-4 w-full md:w-auto">
                   <img
@@ -991,11 +959,10 @@ export const AdminDashboard: React.FC = () => {
 
                   <button
                     onClick={() => setEditingHouse(activeHouse)}
-                    className={`px-4 py-2.5 border rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                      isDark
+                    className={`px-4 py-2.5 border rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${isDark
                         ? 'border-slate-700 hover:bg-slate-800 text-slate-200'
                         : 'border-slate-300 hover:bg-slate-50 text-slate-800'
-                    }`}
+                      }`}
                   >
                     <Edit className="w-4 h-4" />
                     <span>Editar Anúncio</span>
@@ -1005,9 +972,8 @@ export const AdminDashboard: React.FC = () => {
 
               {/* Recent Leads Table */}
               <div
-                className={`p-5 rounded-2xl border shadow-xs space-y-4 transition-colors ${
-                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                }`}
+                className={`p-5 rounded-2xl border shadow-xs space-y-4 transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <div>
@@ -1029,9 +995,8 @@ export const AdminDashboard: React.FC = () => {
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead
-                      className={`uppercase font-semibold text-[11px] border-b ${
-                        isDark ? 'bg-slate-800/50 text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-100'
-                      }`}
+                      className={`uppercase font-semibold text-[11px] border-b ${isDark ? 'bg-slate-800/50 text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-100'
+                        }`}
                     >
                       <tr>
                         <th className="py-2.5 px-3">Código</th>
@@ -1052,55 +1017,54 @@ export const AdminDashboard: React.FC = () => {
                         </tr>
                       ) : (
                         leads.slice(0, 5).map((item) => (
-                        <tr
-                          key={item.id}
-                          className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
-                        >
-                          <td className="py-3 px-3 font-mono font-bold text-slate-900 dark:text-white">
-                            #{item.id}
-                          </td>
-                          <td className="py-3 px-3">
-                            <strong className="text-slate-900 dark:text-white block font-semibold">
-                              {item.lead.fullName}
-                            </strong>
-                            <span className="text-[11px] text-slate-500">{item.lead.whatsapp}</span>
-                          </td>
-                          <td className="py-3 px-3 truncate max-w-[160px] text-slate-700 dark:text-slate-300">
-                            {item.houseTitle}
-                          </td>
-                          <td className="py-3 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                            {item.dates.checkIn} a {item.dates.checkOut} ({item.dates.nights} noites)
-                          </td>
-                          <td className="py-3 px-3 font-bold font-mono text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
-                            R$ {item.pricing.total.toLocaleString('pt-BR')}
-                          </td>
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                item.status === 'confirmada'
-                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+                          <tr
+                            key={item.id}
+                            className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
+                          >
+                            <td className="py-3 px-3 font-mono font-bold text-slate-900 dark:text-white">
+                              #{item.id}
+                            </td>
+                            <td className="py-3 px-3">
+                              <strong className="text-slate-900 dark:text-white block font-semibold">
+                                {item.lead.fullName}
+                              </strong>
+                              <span className="text-[11px] text-slate-500">{item.lead.whatsapp}</span>
+                            </td>
+                            <td className="py-3 px-3 truncate max-w-[160px] text-slate-700 dark:text-slate-300">
+                              {item.houseTitle}
+                            </td>
+                            <td className="py-3 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                              {item.dates.checkIn} a {item.dates.checkOut} ({item.dates.nights} noites)
+                            </td>
+                            <td className="py-3 px-3 font-bold font-mono text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
+                              R$ {item.pricing.total.toLocaleString('pt-BR')}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${item.status === 'confirmada'
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+                                    : item.status === 'em_analise'
+                                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300'
+                                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                                  }`}
+                              >
+                                {item.status === 'confirmada'
+                                  ? 'Confirmada'
                                   : item.status === 'em_analise'
-                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300'
-                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
-                              }`}
-                            >
-                              {item.status === 'confirmada'
-                                ? 'Confirmada'
-                                : item.status === 'em_analise'
-                                ? 'Em Análise'
-                                : 'Aguardando Pagamento'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
-                            <button
-                              onClick={() => setEditingLead(item)}
-                              className="px-2.5 py-1 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                            >
-                              Gerenciar
-                            </button>
-                          </td>
-                        </tr>
-                      )))}
+                                    ? 'Em Análise'
+                                    : 'Aguardando Pagamento'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <button
+                                onClick={() => setEditingLead(item)}
+                                className="px-2.5 py-1 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                              >
+                                Gerenciar
+                              </button>
+                            </td>
+                          </tr>
+                        )))}
                     </tbody>
                   </table>
                 </div>
@@ -1127,19 +1091,17 @@ export const AdminDashboard: React.FC = () => {
                 <div className="flex items-center gap-2">
                   {/* Segmented Filter: Todos, Publicadas, Rascunhos */}
                   <div
-                    className={`p-1 rounded-xl flex items-center border ${
-                      isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'
-                    }`}
+                    className={`p-1 rounded-xl flex items-center border ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'
+                      }`}
                   >
                     {(['todos', 'published', 'draft'] as const).map((filterType) => (
                       <button
                         key={filterType}
                         onClick={() => setHouseStatusFilter(filterType)}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer ${
-                          houseStatusFilter === filterType
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer ${houseStatusFilter === filterType
                             ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
                             : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                        }`}
+                          }`}
                       >
                         {filterType === 'todos' ? 'Todas' : filterType === 'published' ? 'Publicadas' : 'Rascunhos'}
                       </button>
@@ -1169,9 +1131,8 @@ export const AdminDashboard: React.FC = () => {
                   return (
                     <div
                       key={house.id}
-                      className={`rounded-3xl border shadow-sm overflow-hidden flex flex-col justify-between transition-all duration-200 hover:shadow-md ${
-                        isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                      }`}
+                      className={`rounded-3xl border shadow-sm overflow-hidden flex flex-col justify-between transition-all duration-200 hover:shadow-md ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                        }`}
                     >
                       {/* Top Image Area */}
                       <div className="relative aspect-[16/10] bg-slate-900 overflow-hidden">
@@ -1188,11 +1149,10 @@ export const AdminDashboard: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => updateHouseStatus(house.id, isPublished ? 'draft' : 'published')}
-                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-md shadow-xs flex items-center gap-1 transition-all cursor-pointer ${
-                                isPublished
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-md shadow-xs flex items-center gap-1 transition-all cursor-pointer ${isPublished
                                   ? 'bg-emerald-600/90 text-white hover:bg-emerald-700'
                                   : 'bg-amber-500/90 text-white hover:bg-amber-600'
-                              }`}
+                                }`}
                               title="Clique para alternar status Publicada / Rascunho"
                             >
                               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
@@ -1235,9 +1195,8 @@ export const AdminDashboard: React.FC = () => {
 
                           {/* Live Metrics Grid */}
                           <div
-                            className={`mt-4 p-2.5 rounded-2xl grid grid-cols-3 gap-2 text-center border ${
-                              isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-100'
-                            }`}
+                            className={`mt-4 p-2.5 rounded-2xl grid grid-cols-3 gap-2 text-center border ${isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-100'
+                              }`}
                           >
                             <div>
                               <span className="text-[10px] text-slate-400 block font-semibold">Views</span>
@@ -1261,9 +1220,8 @@ export const AdminDashboard: React.FC = () => {
 
                           {/* Link do Lead com 1-Click Copy */}
                           <div
-                            className={`mt-3 p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
-                              isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-                            }`}
+                            className={`mt-3 p-2.5 rounded-xl border flex items-center justify-between gap-2 ${isDark ? 'bg-slate-800/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+                              }`}
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
                               <Link2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
@@ -1274,11 +1232,10 @@ export const AdminDashboard: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => copyLeadLink(house)}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 transition-all cursor-pointer ${
-                                isCopied
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 transition-all cursor-pointer ${isCopied
                                   ? 'bg-emerald-600 text-white'
                                   : 'bg-[#E61E4D] hover:bg-[#D70466] text-white shadow-xs'
-                              }`}
+                                }`}
                             >
                               {isCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                               <span>{isCopied ? 'Copiado!' : 'Copiar'}</span>
@@ -1371,11 +1328,10 @@ export const AdminDashboard: React.FC = () => {
                       placeholder="Buscar por nome, WhatsApp ou #RES..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className={`pl-9 pr-3 py-2 rounded-xl text-xs font-medium w-64 outline-none border transition-colors ${
-                        isDark
+                      className={`pl-9 pr-3 py-2 rounded-xl text-xs font-medium w-64 outline-none border transition-colors ${isDark
                           ? 'bg-[#131c2e] border-slate-800 text-slate-200 focus:border-[#E61E4D]'
                           : 'bg-white border-slate-200 text-slate-800 focus:border-[#E61E4D]'
-                      }`}
+                        }`}
                     />
                   </div>
 
@@ -1398,9 +1354,8 @@ export const AdminDashboard: React.FC = () => {
               {/* Recognized Lead Accounts (Auto-Login & Cloud Synced) */}
               {leadAccounts.length > 0 && (
                 <div
-                  className={`p-5 rounded-2xl border shadow-xs space-y-3 transition-colors ${
-                    isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                  }`}
+                  className={`p-5 rounded-2xl border shadow-xs space-y-3 transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1418,9 +1373,8 @@ export const AdminDashboard: React.FC = () => {
                     {leadAccounts.map((acc) => (
                       <div
                         key={acc.id}
-                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
-                          isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
-                        }`}
+                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
+                          }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <strong className="text-slate-900 dark:text-white truncate">{acc.fullName}</strong>
@@ -1442,16 +1396,14 @@ export const AdminDashboard: React.FC = () => {
 
               {/* Table of Leads */}
               <div
-                className={`rounded-2xl border shadow-xs overflow-hidden transition-colors ${
-                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                }`}
+                className={`rounded-2xl border shadow-xs overflow-hidden transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
               >
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead
-                      className={`uppercase font-semibold text-[11px] border-b ${
-                        isDark ? 'bg-slate-800/50 text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-100'
-                      }`}
+                      className={`uppercase font-semibold text-[11px] border-b ${isDark ? 'bg-slate-800/50 text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-100'
+                        }`}
                     >
                       <tr>
                         <th className="py-3 px-4">Código</th>
@@ -1524,19 +1476,18 @@ export const AdminDashboard: React.FC = () => {
                             </td>
                             <td className="py-3.5 px-4 whitespace-nowrap">
                               <span
-                                className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${
-                                  item.status === 'confirmada'
+                                className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${item.status === 'confirmada'
                                     ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
                                     : item.status === 'em_analise'
-                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300'
-                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
-                                }`}
+                                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300'
+                                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                                  }`}
                               >
                                 {item.status === 'confirmada'
                                   ? 'Confirmada'
                                   : item.status === 'em_analise'
-                                  ? 'Em Análise'
-                                  : 'Aguardando'}
+                                    ? 'Em Análise'
+                                    : 'Aguardando'}
                               </span>
                             </td>
                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -1575,9 +1526,8 @@ export const AdminDashboard: React.FC = () => {
             <div className="space-y-6">
               {/* Top Header & Portal Link */}
               <div
-                className={`p-5 rounded-2xl border shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                }`}
+                className={`p-5 rounded-2xl border shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
               >
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1599,11 +1549,10 @@ export const AdminDashboard: React.FC = () => {
                       showToast('Link do Portal do Criador copiado!');
                       setTimeout(() => setCopiedPortalLink(false), 2200);
                     }}
-                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                      isDark
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${isDark
                         ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
                         : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     {copiedPortalLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Link2 className="w-3.5 h-3.5 text-[#E61E4D]" />}
                     <span>{copiedPortalLink ? 'Link Copiado!' : 'Copiar Link Portal Criador'}</span>
@@ -1646,9 +1595,8 @@ export const AdminDashboard: React.FC = () => {
 
               {/* Real Payment & Sync Diagnostic Box */}
               <div
-                className={`p-5 rounded-2xl border space-y-3 ${
-                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                }`}
+                className={`p-5 rounded-2xl border space-y-3 ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
@@ -1678,15 +1626,14 @@ export const AdminDashboard: React.FC = () => {
                       {realTestStatus.checks.map((c, idx) => (
                         <div
                           key={idx}
-                          className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
-                            c.ok
+                          className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${c.ok
                               ? isDark
                                 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                                 : 'bg-emerald-50 border-emerald-200 text-emerald-900'
                               : isDark
-                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                              : 'bg-amber-50 border-amber-200 text-amber-900'
-                          }`}
+                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                                : 'bg-amber-50 border-amber-200 text-amber-900'
+                            }`}
                         >
                           {c.ok ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -1707,9 +1654,8 @@ export const AdminDashboard: React.FC = () => {
               {/* Pre-authorize new creator form */}
               {showNewProfileForm && (
                 <div
-                  className={`p-5 rounded-2xl border space-y-4 ${
-                    isDark ? 'bg-[#131c2e] border-emerald-500/40' : 'bg-white border-emerald-200'
-                  }`}
+                  className={`p-5 rounded-2xl border space-y-4 ${isDark ? 'bg-[#131c2e] border-emerald-500/40' : 'bg-white border-emerald-200'
+                    }`}
                 >
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1739,9 +1685,8 @@ export const AdminDashboard: React.FC = () => {
                         setNewProfileName(e.target.value.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ\s'-]/g, ''));
                         setNewProfileError('');
                       }}
-                      className={`px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                      }`}
+                      className={`px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                        }`}
                     />
                     <input
                       type="text"
@@ -1753,9 +1698,8 @@ export const AdminDashboard: React.FC = () => {
                         setNewProfileCpf(formatCpf(e.target.value));
                         setNewProfileError('');
                       }}
-                      className={`px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                      }`}
+                      className={`px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                        }`}
                     />
                     <input
                       type="text"
@@ -1767,9 +1711,8 @@ export const AdminDashboard: React.FC = () => {
                         setNewProfileWhatsapp(formatWhatsapp(e.target.value));
                         setNewProfileError('');
                       }}
-                      className={`px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                      }`}
+                      className={`px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                        }`}
                     />
                     <input
                       type="email"
@@ -1779,9 +1722,8 @@ export const AdminDashboard: React.FC = () => {
                         setNewProfileEmail(e.target.value.replace(/\s+/g, '').toLowerCase());
                         setNewProfileError('');
                       }}
-                      className={`px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                      }`}
+                      className={`px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                        }`}
                     />
                   </div>
                   <div className="flex justify-end">
@@ -1857,13 +1799,12 @@ export const AdminDashboard: React.FC = () => {
                       key={tab.id}
                       type="button"
                       onClick={() => setProfileFilter(tab.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        profileFilter === tab.id
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${profileFilter === tab.id
                           ? 'bg-[#E61E4D] text-white shadow-xs'
                           : isDark
-                          ? 'bg-[#131c2e] border border-slate-800 text-slate-300 hover:bg-slate-800'
-                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
+                            ? 'bg-[#131c2e] border border-slate-800 text-slate-300 hover:bg-slate-800'
+                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
                     >
                       {tab.label}
                     </button>
@@ -1877,9 +1818,8 @@ export const AdminDashboard: React.FC = () => {
                     placeholder="Buscar por nome, CPF, e-mail..."
                     value={profileSearch}
                     onChange={(e) => setProfileSearch(e.target.value)}
-                    className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                      isDark ? 'bg-[#131c2e] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
-                    }`}
+                    className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${isDark ? 'bg-[#131c2e] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
+                      }`}
                   />
                 </div>
               </div>
@@ -1914,9 +1854,8 @@ export const AdminDashboard: React.FC = () => {
                     return (
                       <div
                         key={acc.id}
-                        className={`rounded-2xl border overflow-hidden transition-colors ${
-                          isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                        }`}
+                        className={`rounded-2xl border overflow-hidden transition-colors ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                          }`}
                       >
                         <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                           <div className="space-y-1.5 min-w-0">
@@ -1930,11 +1869,10 @@ export const AdminDashboard: React.FC = () => {
                                       setRenameDraft(e.target.value.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ\s'-]/g, ''))
                                     }
                                     placeholder="Novo nome do perfil"
-                                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                                      isDark
+                                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold outline-none focus:ring-2 focus:ring-[#E61E4D] ${isDark
                                         ? 'bg-slate-900 border-slate-700 text-white'
                                         : 'bg-white border-slate-300 text-slate-900'
-                                    }`}
+                                      }`}
                                   />
                                   <button
                                     type="button"
@@ -1979,23 +1917,22 @@ export const AdminDashboard: React.FC = () => {
                                 </>
                               )}
                               <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                                  status === 'approved'
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${status === 'approved'
                                     ? 'bg-emerald-500/15 text-emerald-500'
                                     : status === 'pending'
-                                    ? 'bg-amber-500/15 text-amber-500'
-                                    : status === 'blocked'
-                                    ? 'bg-rose-500/15 text-rose-500'
-                                    : 'bg-slate-500/15 text-slate-400'
-                                }`}
+                                      ? 'bg-amber-500/15 text-amber-500'
+                                      : status === 'blocked'
+                                        ? 'bg-rose-500/15 text-rose-500'
+                                        : 'bg-slate-500/15 text-slate-400'
+                                  }`}
                               >
                                 {status === 'approved'
                                   ? 'Aprovado p/ Criar Links'
                                   : status === 'pending'
-                                  ? 'Solicitou Acesso'
-                                  : status === 'blocked'
-                                  ? 'Bloqueado'
-                                  : 'Lead Normal'}
+                                    ? 'Solicitou Acesso'
+                                    : status === 'blocked'
+                                      ? 'Bloqueado'
+                                      : 'Lead Normal'}
                               </span>
                             </div>
 
@@ -2067,13 +2004,12 @@ export const AdminDashboard: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setExpandedProfileId(isExpanded ? null : acc.id)}
-                              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                                isExpanded
+                              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${isExpanded
                                   ? 'bg-[#E61E4D] border-[#E61E4D] text-white'
                                   : isDark
-                                  ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
-                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                              }`}
+                                    ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                }`}
                             >
                               <Link2 className="w-3.5 h-3.5" />
                               <span>{isExpanded ? 'Ocultar Links' : `Ver Links (${profileHouses.length})`}</span>
@@ -2104,9 +2040,8 @@ export const AdminDashboard: React.FC = () => {
                         {/* Expanded Links Section for this Profile */}
                         {isExpanded && (
                           <div
-                            className={`border-t p-4 space-y-3 ${
-                              isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
-                            }`}
+                            className={`border-t p-4 space-y-3 ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+                              }`}
                           >
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -2131,9 +2066,8 @@ export const AdminDashboard: React.FC = () => {
                                   return (
                                     <div
                                       key={h.id}
-                                      className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 ${
-                                        isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                                      }`}
+                                      className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                                        }`}
                                     >
                                       <div className="flex items-start gap-3">
                                         <img
@@ -2147,11 +2081,10 @@ export const AdminDashboard: React.FC = () => {
                                               {h.title}
                                             </strong>
                                             <span
-                                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                                                h.status === 'draft'
+                                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${h.status === 'draft'
                                                   ? 'bg-amber-500/15 text-amber-500'
                                                   : 'bg-emerald-500/15 text-emerald-500'
-                                              }`}
+                                                }`}
                                             >
                                               {h.status === 'draft' ? 'Pausada' : 'Ativa'}
                                             </span>
@@ -2242,18 +2175,17 @@ export const AdminDashboard: React.FC = () => {
                                   sess.step <= 1
                                     ? 'Etapa 1/4: Datas'
                                     : sess.step === 2
-                                    ? 'Etapa 2/4: Cadastro'
-                                    : sess.step === 3
-                                    ? 'Etapa 3/4: Pagamento'
-                                    : 'Etapa 4/4: Voucher';
+                                      ? 'Etapa 2/4: Cadastro'
+                                      : sess.step === 3
+                                        ? 'Etapa 3/4: Pagamento'
+                                        : 'Etapa 4/4: Voucher';
                                 return (
                                   <div
                                     key={sess.sessionId}
-                                    className={`p-3 rounded-xl border text-xs space-y-2 ${
-                                      isDark
+                                    className={`p-3 rounded-xl border text-xs space-y-2 ${isDark
                                         ? 'bg-emerald-500/10 border-emerald-500/30'
                                         : 'bg-emerald-50 border-emerald-200'
-                                    }`}
+                                      }`}
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <strong className="text-slate-900 dark:text-white truncate">
@@ -2286,9 +2218,8 @@ export const AdminDashboard: React.FC = () => {
                                   {profileLeads.map((lb) => (
                                     <div
                                       key={lb.id}
-                                      className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
-                                        isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                                      }`}
+                                      className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                                        }`}
                                     >
                                       <div className="min-w-0">
                                         <div className="font-bold text-slate-900 dark:text-white truncate">
@@ -2327,9 +2258,8 @@ export const AdminDashboard: React.FC = () => {
 
                 {leadAccounts.length === 0 && (
                   <div
-                    className={`p-10 rounded-2xl border text-center space-y-2 ${
-                      isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                    }`}
+                    className={`p-10 rounded-2xl border text-center space-y-2 ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                      }`}
                   >
                     <Shield className="w-8 h-8 text-slate-400 mx-auto" />
                     <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -2361,9 +2291,8 @@ export const AdminDashboard: React.FC = () => {
             <div className="max-w-2xl mx-auto space-y-6">
               {/* Universal Site Favicon & Browser Identity Card */}
               <div
-                className={`p-6 rounded-2xl border shadow-xs space-y-4 ${
-                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                }`}
+                className={`p-6 rounded-2xl border shadow-xs space-y-4 ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -2420,9 +2349,8 @@ export const AdminDashboard: React.FC = () => {
                       value={brandDraftName}
                       onChange={(e) => setBrandDraftName(e.target.value)}
                       placeholder="Ex: HostSmart"
-                      className={`w-full px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                      }`}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                        }`}
                     />
                   </div>
                   <div>
@@ -2437,9 +2365,8 @@ export const AdminDashboard: React.FC = () => {
                         setFaviconPreviewError(false);
                       }}
                       placeholder="https://site.com/favicon.png"
-                      className={`w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                      }`}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                        }`}
                     />
                   </div>
                 </div>
@@ -2448,9 +2375,8 @@ export const AdminDashboard: React.FC = () => {
                 <div
                   tabIndex={0}
                   onPaste={handleFaviconPaste}
-                  className={`p-4 rounded-xl border-2 border-dashed text-center space-y-2.5 outline-none transition-colors focus:border-[#E61E4D] ${
-                    isDark ? 'border-slate-700 bg-slate-900/50' : 'border-slate-300 bg-slate-50'
-                  }`}
+                  className={`p-4 rounded-xl border-2 border-dashed text-center space-y-2.5 outline-none transition-colors focus:border-[#E61E4D] ${isDark ? 'border-slate-700 bg-slate-900/50' : 'border-slate-300 bg-slate-50'
+                    }`}
                 >
                   <div className="text-xs font-semibold text-slate-300">
                     Clique aqui e pressione <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-white font-mono text-[10px]">Ctrl+V</kbd> para colar uma imagem ou URL, ou anexe um arquivo:
@@ -2497,9 +2423,8 @@ export const AdminDashboard: React.FC = () => {
               </div>
 
               <div
-                className={`p-6 rounded-2xl border shadow-xs space-y-4 ${
-                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                }`}
+                className={`p-6 rounded-2xl border shadow-xs space-y-4 ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                  }`}
               >
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
                   Exportar & Importar Dados
@@ -2527,11 +2452,10 @@ export const AdminDashboard: React.FC = () => {
                   </button>
 
                   <label
-                    className={`flex-1 py-2.5 px-4 border rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                      isDark
+                    className={`flex-1 py-2.5 px-4 border rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${isDark
                         ? 'border-slate-700 hover:bg-slate-800 text-slate-200'
                         : 'border-slate-300 hover:bg-slate-50 text-slate-800'
-                    }`}
+                      }`}
                   >
                     <UploadCloud className="w-4 h-4 text-slate-500" />
                     <span>Restaurar Backup</span>
@@ -2775,11 +2699,10 @@ export const AdminDashboard: React.FC = () => {
 
       {/* Mobile Bottom Navigation Bar (Instant 1-Tap Access on Phones) */}
       <nav
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 border-t px-2 py-1.5 flex items-center justify-around backdrop-blur-md ${
-          isDark
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 border-t px-2 py-1.5 flex items-center justify-around backdrop-blur-md ${isDark
             ? 'bg-[#0f172a]/95 border-slate-800 text-slate-400'
             : 'bg-white/95 border-slate-200 text-slate-500'
-        }`}
+          }`}
       >
         {(
           [
@@ -2796,9 +2719,8 @@ export const AdminDashboard: React.FC = () => {
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`relative flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
-                active ? 'text-[#E61E4D]' : ''
-              }`}
+              className={`relative flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold cursor-pointer ${active ? 'text-[#E61E4D]' : ''
+                }`}
             >
               <Icon className="w-4 h-4" />
               <span>{item.label}</span>
