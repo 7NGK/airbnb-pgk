@@ -66,11 +66,30 @@ export function ensureUniqueSlug(
 }
 
 /**
- * Builds the clean, unique, cryptographically signed public path for mobile leads.
+ * Generates a deterministic Airbnb-style numeric room code (starting with 4)
+ * from a house's fingerprint/ID so every created page has a clean /rooms/4... path.
+ */
+export function getHouseRoomCode(house: Pick<HouseListing, 'id' | 'securityFingerprint'>): string {
+  const seed = house.securityFingerprint?.hash || house.id || 'hostsmart';
+  let h1 = 2166136261;
+  let h2 = 3735928559;
+  for (let i = 0; i < seed.length; i++) {
+    const c = seed.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619);
+    h2 = Math.imul(h2 ^ c, 2246822507);
+  }
+  const partA = String(Math.abs(h1) % 100000).padStart(5, '0');
+  const partB = String(Math.abs(h2) % 100000).padStart(5, '0');
+  return `4${partA}${partB}`;
+}
+
+/**
+ * Builds the clean, unique, cryptographically signed public path for leads (/rooms/4...).
  */
 export function buildHouseLeadPath(house: HouseListing): string {
+  const roomCode = getHouseRoomCode(house);
   const sig = (house.securityFingerprint?.hash || house.id).slice(0, 12);
-  return `/casa/${house.slug}?k=${sig}`;
+  return `/rooms/${roomCode}?k=${sig}`;
 }
 
 /**

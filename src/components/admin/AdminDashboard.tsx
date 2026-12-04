@@ -2130,7 +2130,7 @@ export const AdminDashboard: React.FC = () => {
                                             </span>
                                           </div>
                                           <div className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
-                                            /casa/{h.slug}
+                                            {buildHouseLeadPath(h).split('?')[0]}
                                           </div>
                                           <div className="text-[11px] text-slate-500 dark:text-slate-300 mt-1 flex flex-wrap gap-2">
                                             <span>{h.metrics?.views || 0} views</span>

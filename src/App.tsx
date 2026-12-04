@@ -7,7 +7,7 @@ import { BookingFlowModal } from './components/public/BookingFlowModal';
 import { CreatorPortal } from './components/public/CreatorPortal';
 import { IPhoneDeviceFrame } from './components/preview/IPhoneDeviceFrame';
 import { CustomSelect } from './components/ui/CustomSelect';
-import { verifyHouseAccessKey } from './utils/security';
+import { getHouseRoomCode, verifyHouseAccessKey } from './utils/security';
 import { ArrowLeft, LayoutDashboard, Smartphone, ExternalLink, MessageSquare, ShieldAlert } from 'lucide-react';
 
 function AppContent() {
@@ -49,9 +49,9 @@ function AppContent() {
         nextTitle = `Página Protegida · ${brand}`;
       } else if (selectedHouse) {
         if (showingReviews || activeView === 'reviews_view') {
-          nextTitle = `Avaliações (${selectedHouse.rating.toFixed(2).replace('.', ',')}) · ${selectedHouse.title} — ${selectedHouse.location.city}`;
+          nextTitle = `${selectedHouse.title} · Avaliações`;
         } else {
-          nextTitle = `${selectedHouse.title} · ${selectedHouse.location.city}, ${selectedHouse.location.state} | R$ ${selectedHouse.pricing.pricePerNight.toLocaleString('pt-BR')}/noite`;
+          nextTitle = selectedHouse.title;
         }
       }
     }
@@ -61,14 +61,15 @@ function AppContent() {
     if (ogTitle) ogTitle.setAttribute('content', nextTitle);
   }, [activeView, showingReviews, blockedSlugMessage, selectedHouse, siteSettings.brandName]);
 
-  // Sync URL path (/casa/<slug>) and query params (?casa=<slug>&k=<sig>) once on mount
+  // Sync URL path (/rooms/<code_or_slug> or /casa/<slug>) and query params once houses are available
   useEffect(() => {
     if (hasSyncedInitialUrl.current) return;
-    hasSyncedInitialUrl.current = true;
 
     const params = new URLSearchParams(window.location.search);
-    const pathMatch = window.location.pathname.match(/^\/casa\/([^/]+)\/?$/);
-    const slugParam = pathMatch ? decodeURIComponent(pathMatch[1]) : params.get('casa');
+    const pathMatch = window.location.pathname.match(/^\/(?:rooms|casa)\/([^/]+)\/?$/);
+    const routeParam = pathMatch
+      ? decodeURIComponent(pathMatch[1])
+      : params.get('room') || params.get('casa');
     const keyParam = params.get('k');
     const viewParam = params.get('view');
     const portalParam = params.get('portal');
@@ -76,9 +77,18 @@ function AppContent() {
     const adminParam = params.get('admin');
 
     if (portalParam === 'criador' || viewParam === 'creator_portal') {
+      hasSyncedInitialUrl.current = true;
       setActiveView('creator_portal');
-    } else if (slugParam) {
-      const match = houses.find((h) => h.slug === slugParam);
+    } else if (routeParam) {
+      if (houses.length === 0) {
+        setIsDirectLead(true);
+        setActiveView('public_view');
+        return;
+      }
+      hasSyncedInitialUrl.current = true;
+      const match = houses.find(
+        (h) => getHouseRoomCode(h) === routeParam || h.slug === routeParam || h.id === routeParam
+      );
       if (!match) {
         setBlockedSlugMessage('Este link exclusivo não existe ou foi removido pelo anfitrião.');
         setIsDirectLead(true);
@@ -92,19 +102,23 @@ function AppContent() {
         setIsDirectLead(true);
         setActiveView('public_view');
       } else {
+        setBlockedSlugMessage(null);
         setSelectedHouseId(match.id);
         setActiveView('public_view');
         if (!adminParam) {
           setIsDirectLead(true);
         }
       }
-    } else if (viewParam === 'public') {
-      setActiveView('public_view');
-    } else if (viewParam === 'preview') {
-      setActiveView('device_preview');
-    } else if (window.innerWidth <= 768) {
-      // Mobile device (Android/iOS) default to mobile lead view
-      setActiveView('public_view');
+    } else {
+      hasSyncedInitialUrl.current = true;
+      if (viewParam === 'public') {
+        setActiveView('public_view');
+      } else if (viewParam === 'preview') {
+        setActiveView('device_preview');
+      } else if (window.innerWidth <= 768) {
+        // Mobile device (Android/iOS) default to mobile lead view
+        setActiveView('public_view');
+      }
     }
 
     if (tabParam === 'avaliacoes' || tabParam === 'reviews') {

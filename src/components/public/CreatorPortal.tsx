@@ -463,7 +463,7 @@ export const CreatorPortal: React.FC = () => {
                           </div>
                           <div className="text-xs text-slate-400 truncate">{h.subtitle}</div>
                           <div className="text-[11px] font-mono text-indigo-400 truncate">
-                            /casa/{h.slug}
+                            {buildHouseLeadPath(h).split('?')[0]}
                           </div>
                           <div className="text-[11px] text-slate-400 flex flex-wrap gap-2 pt-0.5">
                             <span>R$ {h.pricing.pricePerNight.toLocaleString('pt-BR')}/noite</span>
