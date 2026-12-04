@@ -31,7 +31,17 @@ import {
 import { useApp } from '../../context/AppContext';
 import { HouseListing } from '../../types';
 import { ASSETS } from '../../utils/assets';
-import { calculateStayPricing, findNextAvailableDates, formatShortDateRange } from '../../utils/bookingIntelligence';
+import {
+  addDays,
+  calculateStayPricing,
+  diffNights,
+  findBookingConflict,
+  findNextAvailableDates,
+  formatShortDateRange,
+  getOrCreateLiveSessionId,
+  parseLocalDate,
+  toIsoDate,
+} from '../../utils/bookingIntelligence';
 import { usePageShield } from '../../utils/pageShield';
 
 interface HousePublicViewProps {
@@ -41,6 +51,8 @@ interface HousePublicViewProps {
   onBackToAdmin?: () => void;
   isInsideFrame?: boolean;
   isPreview?: boolean;
+  selectedDates?: { checkIn: string; checkOut: string } | null;
+  onDatesChange?: (dates: { checkIn: string; checkOut: string }) => void;
 }
 
 export const HousePublicView: React.FC<HousePublicViewProps> = ({
@@ -50,8 +62,10 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   onBackToAdmin,
   isInsideFrame = false,
   isPreview = false,
+  selectedDates,
+  onDatesChange,
 }) => {
-  const { recordHouseView, recordBookingClick, leads, currentLeadAccount } = useApp();
+  const { recordHouseView, recordBookingClick, leads, currentLeadAccount, upsertLiveLeadSession } = useApp();
   usePageShield(!isPreview);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [isLiked, setIsLiked] = useState(false);
@@ -62,13 +76,53 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   const isDraggingPhoto = React.useRef(false);
   const photoStartX = React.useRef(0);
   const photoScrollLeft = React.useRef(0);
+  const photoMovedPx = React.useRef(0);
   const detailsStripRef = React.useRef<HTMLDivElement>(null);
   const isDraggingDetails = React.useRef(false);
   const detailsStartX = React.useRef(0);
   const detailsScrollLeft = React.useRef(0);
+  const bedroomsStripRef = React.useRef<HTMLDivElement>(null);
+  const isDraggingBedrooms = React.useRef(false);
+  const bedroomsStartX = React.useRef(0);
+  const bedroomsScrollLeft = React.useRef(0);
+  const reviewsStripRef = React.useRef<HTMLDivElement>(null);
+  const isDraggingReviews = React.useRef(false);
+  const reviewsStartX = React.useRef(0);
+  const reviewsScrollLeft = React.useRef(0);
+  const liveSessionIdRef = React.useRef<string>(getOrCreateLiveSessionId());
+  const [liveAction, setLiveAction] = useState<string>('Visualizando anúncio');
+
+  const createDragHandlers = (
+    ref: React.RefObject<HTMLDivElement | null>,
+    isDragging: React.MutableRefObject<boolean>,
+    startX: React.MutableRefObject<number>,
+    scrollLeft: React.MutableRefObject<number>
+  ) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!ref.current || e.pointerType === 'touch') return;
+      isDragging.current = true;
+      startX.current = e.pageX - ref.current.offsetLeft;
+      scrollLeft.current = ref.current.scrollLeft;
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isDragging.current || !ref.current) return;
+      const x = e.pageX - ref.current.offsetLeft;
+      const walk = (x - startX.current) * 1.35;
+      ref.current.scrollLeft = scrollLeft.current - walk;
+    },
+    onPointerUp: () => {
+      isDragging.current = false;
+    },
+    onPointerLeave: () => {
+      isDragging.current = false;
+    },
+    onPointerCancel: () => {
+      isDragging.current = false;
+    },
+  });
 
   const handleDetailsPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!detailsStripRef.current) return;
+    if (!detailsStripRef.current || e.pointerType === 'touch') return;
     isDraggingDetails.current = true;
     detailsStartX.current = e.pageX - detailsStripRef.current.offsetLeft;
     detailsScrollLeft.current = detailsStripRef.current.scrollLeft;
@@ -85,6 +139,19 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
     isDraggingDetails.current = false;
   };
 
+  const bedroomsDragHandlers = createDragHandlers(
+    bedroomsStripRef,
+    isDraggingBedrooms,
+    bedroomsStartX,
+    bedroomsScrollLeft
+  );
+  const reviewsDragHandlers = createDragHandlers(
+    reviewsStripRef,
+    isDraggingReviews,
+    reviewsStartX,
+    reviewsScrollLeft
+  );
+
   const scrollDetailsBy = (delta: number) => {
     detailsStripRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
   };
@@ -95,13 +162,6 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
       recordHouseView(house.id);
     }
   }, [house?.id, isPreview, isInsideFrame, recordHouseView]);
-
-  const handleBookingClick = () => {
-    if (house?.id && !isPreview && !isInsideFrame) {
-      recordBookingClick(house.id);
-    }
-    onOpenBooking();
-  };
 
   // Fallback images if list is empty
   const images = house.images && house.images.length > 0 ? house.images : [ASSETS.DEFAULT_HOUSE_COVER];
@@ -132,12 +192,14 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
     const idx = Math.round(carouselRef.current.scrollLeft / carouselRef.current.clientWidth);
     if (idx >= 0 && idx < images.length && idx !== activePhotoIndex) {
       setActivePhotoIndex(idx);
+      setLiveAction(`Vendo foto ${idx + 1} de ${images.length}`);
     }
   };
 
   const handlePhotoPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!carouselRef.current || e.pointerType === 'touch') return;
     isDraggingPhoto.current = true;
+    photoMovedPx.current = 0;
     photoStartX.current = e.pageX - carouselRef.current.offsetLeft;
     photoScrollLeft.current = carouselRef.current.scrollLeft;
   };
@@ -145,14 +207,16 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   const handlePhotoPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDraggingPhoto.current || !carouselRef.current) return;
     const x = e.pageX - carouselRef.current.offsetLeft;
-    const walk = (x - photoStartX.current) * 1.25;
-    carouselRef.current.scrollLeft = photoScrollLeft.current - walk;
+    const delta = x - photoStartX.current;
+    photoMovedPx.current = Math.abs(delta);
+    carouselRef.current.scrollLeft = photoScrollLeft.current - delta * 1.25;
   };
 
   const handlePhotoPointerUp = () => {
     if (!isDraggingPhoto.current || !carouselRef.current) return;
     isDraggingPhoto.current = false;
-    const idx = Math.round(carouselRef.current.scrollLeft / carouselRef.current.clientWidth);
+    const width = carouselRef.current.clientWidth || 1;
+    const idx = Math.round(carouselRef.current.scrollLeft / width);
     scrollToPhoto(idx);
   };
 
@@ -162,12 +226,152 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
     setTimeout(() => setCopiedShare(false), 2000);
   };
 
-  // Real calculated total based on house pricing & next available window
-  const sampleNights = Math.max(3, house.pricing.minNights || 2);
-  const nextAvailable = findNextAvailableDates(house.id, leads, sampleNights);
-  const sampleDateLabel = formatShortDateRange(nextAvailable.checkIn, nextAvailable.checkOut);
+  // Real synchronized & intelligent calendar dates
+  const minNights = Math.max(1, house.pricing.minNights || 2);
+  const defaultWindow = React.useMemo(
+    () => findNextAvailableDates(house.id, leads, Math.max(3, minNights)),
+    [house.id, leads, minNights]
+  );
+
+  const [internalDates, setInternalDates] = useState<{ checkIn: string; checkOut: string }>(defaultWindow);
+  const [selectionPhase, setSelectionPhase] = useState<'idle' | 'picking_out'>('idle');
+  const [calendarFeedback, setCalendarFeedback] = useState<string | null>(null);
+
+  const activeDates = selectedDates?.checkIn && selectedDates?.checkOut ? selectedDates : internalDates;
+
+  // Keep internal dates synced if external selectedDates changes or if a new booking conflicts
+  useEffect(() => {
+    if (selectedDates?.checkIn && selectedDates?.checkOut) {
+      setInternalDates(selectedDates);
+    }
+  }, [selectedDates]);
+
+  useEffect(() => {
+    if (selectionPhase === 'idle' && activeDates.checkIn && activeDates.checkOut) {
+      const conflict = findBookingConflict(house.id, activeDates.checkIn, activeDates.checkOut, leads);
+      if (conflict) {
+        const next = findNextAvailableDates(house.id, leads, Math.max(3, minNights));
+        setInternalDates(next);
+        onDatesChange?.(next);
+      }
+    }
+  }, [house.id, leads, activeDates.checkIn, activeDates.checkOut, selectionPhase, minNights, onDatesChange]);
+
+  const initialCalDate = parseLocalDate(activeDates.checkIn || toIsoDate(new Date()));
+  const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>({
+    year: initialCalDate.getFullYear(),
+    month: initialCalDate.getMonth(),
+  });
+
+  const todayIso = toIsoDate(new Date());
+
+  const isIsoDateBooked = (iso: string): boolean => {
+    return leads.some((b) => {
+      if (b.houseId !== house.id) return false;
+      if (b.status === 'cancelada' || b.status === 'lead_iniciado') return false;
+      return iso >= b.dates.checkIn && iso < b.dates.checkOut;
+    });
+  };
+
+  const handleSelectCalendarDay = (clickedIso: string) => {
+    if (clickedIso < todayIso || isIsoDateBooked(clickedIso)) return;
+    setCalendarFeedback(null);
+
+    if (selectionPhase === 'idle') {
+      setInternalDates({ checkIn: clickedIso, checkOut: '' });
+      setSelectionPhase('picking_out');
+      setLiveAction(`Escolhendo check-in: ${clickedIso}`);
+      return;
+    }
+
+    if (clickedIso <= internalDates.checkIn) {
+      setInternalDates({ checkIn: clickedIso, checkOut: '' });
+      setLiveAction(`Alterou check-in para: ${clickedIso}`);
+      return;
+    }
+
+    const nightsPicked = diffNights(internalDates.checkIn, clickedIso);
+    if (nightsPicked < minNights) {
+      const autoOut = addDays(internalDates.checkIn, minNights);
+      const conflict = findBookingConflict(house.id, internalDates.checkIn, autoOut, leads);
+      if (conflict) {
+        setCalendarFeedback(`Estadia mínima de ${minNights} noites conflita com uma reserva.`);
+        return;
+      }
+      const nextRange = { checkIn: internalDates.checkIn, checkOut: autoOut };
+      setInternalDates(nextRange);
+      onDatesChange?.(nextRange);
+      setSelectionPhase('idle');
+      setCalendarFeedback(`Ajustado automaticamente para o mínimo de ${minNights} noites.`);
+      setLiveAction(`Selecionou datas: ${formatShortDateRange(nextRange.checkIn, nextRange.checkOut)}`);
+      return;
+    }
+
+    const conflict = findBookingConflict(house.id, internalDates.checkIn, clickedIso, leads);
+    if (conflict) {
+      setCalendarFeedback('Esse período inclui dias já reservados. Escolha outro intervalo.');
+      return;
+    }
+
+    const nextRange = { checkIn: internalDates.checkIn, checkOut: clickedIso };
+    setInternalDates(nextRange);
+    onDatesChange?.(nextRange);
+    setSelectionPhase('idle');
+    setLiveAction(`Selecionou datas: ${formatShortDateRange(nextRange.checkIn, nextRange.checkOut)}`);
+  };
+
+  const effectiveCheckIn = activeDates.checkIn || defaultWindow.checkIn;
+  const effectiveCheckOut = activeDates.checkOut || addDays(effectiveCheckIn, Math.max(3, minNights));
+  const sampleNights = Math.max(1, diffNights(effectiveCheckIn, effectiveCheckOut));
+  const sampleDateLabel = formatShortDateRange(effectiveCheckIn, effectiveCheckOut);
   const samplePricing = calculateStayPricing(house.pricing, sampleNights);
   const sampleTotal = samplePricing.amountDueNow;
+
+  // Stream real-time visitor activity to Creator Portal & Admin Dashboard
+  useEffect(() => {
+    if (!house?.id || isPreview || isInsideFrame) return;
+    upsertLiveLeadSession({
+      sessionId: liveSessionIdRef.current,
+      houseId: house.id,
+      houseTitle: house.title,
+      step: 0,
+      status: 'navegando',
+      currentAction: liveAction,
+      fullName: currentLeadAccount?.fullName || '',
+      whatsapp: currentLeadAccount?.whatsapp || '',
+      email: currentLeadAccount?.email || '',
+      cpf: currentLeadAccount?.cpf || '',
+      city: currentLeadAccount?.city || '',
+      state: currentLeadAccount?.state || '',
+      checkIn: effectiveCheckIn,
+      checkOut: effectiveCheckOut,
+      guests: Math.min(house.specs.guests || 2, 2),
+      total: sampleTotal,
+      paymentMethod: 'pix',
+      updatedAt: new Date().toISOString(),
+    });
+  }, [
+    house.id,
+    house.title,
+    house.specs.guests,
+    isPreview,
+    isInsideFrame,
+    liveAction,
+    effectiveCheckIn,
+    effectiveCheckOut,
+    sampleTotal,
+    currentLeadAccount,
+    upsertLiveLeadSession,
+  ]);
+
+  const handleBookingClick = () => {
+    if (house?.id && !isPreview && !isInsideFrame) {
+      setLiveAction('Clicou em Reservar');
+      recordBookingClick(house.id);
+    }
+    onDatesChange?.({ checkIn: effectiveCheckIn, checkOut: effectiveCheckOut });
+    onOpenBooking();
+  };
 
   const totalReviews = house.reviews && house.reviews.length > 0 ? house.reviews.length : house.reviewsCount;
 
@@ -208,6 +412,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
             onPointerMove={handlePhotoPointerMove}
             onPointerUp={handlePhotoPointerUp}
             onPointerLeave={handlePhotoPointerUp}
+            onPointerCancel={handlePhotoPointerUp}
             className="w-full h-full flex overflow-x-auto snap-x snap-mandatory touch-pan-x scrollbar-none cursor-grab active:cursor-grabbing"
           >
             {images.map((imgUrl, idx) => (
@@ -299,7 +504,13 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
             </div>
           )}
 
-          {/* Real Photo Counter */}
+          {/* Swipe Hint + Real Photo Counter */}
+          {images.length > 1 && activePhotoIndex === 0 && (
+            <div className="pointer-events-none absolute bottom-3.5 left-3.5 bg-black/60 backdrop-blur-xs text-white text-[10px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
+              <span>Arraste para ver mais</span>
+              <ChevronRight className="w-3 h-3" />
+            </div>
+          )}
           <div className="absolute bottom-3.5 right-3.5 bg-black/70 backdrop-blur-xs text-white text-[11px] font-medium px-2.5 py-0.5 rounded-md tracking-wider font-mono">
             {activePhotoIndex + 1} / {images.length}
           </div>
@@ -546,8 +757,17 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
 
           {/* Onde você vai dormir (Image 3 Style) */}
           <div>
-            <h3 className="text-[19px] font-bold text-gray-900 mb-3.5">Onde você vai dormir</h3>
-            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 scrollbar-none">
+            <div className="flex items-center justify-between mb-3.5">
+              <h3 className="text-[19px] font-bold text-gray-900">Onde você vai dormir</h3>
+              {house.specs.bedrooms > 1 && (
+                <span className="text-[11px] font-medium text-gray-400">Arraste →</span>
+              )}
+            </div>
+            <div
+              ref={bedroomsStripRef}
+              {...bedroomsDragHandlers}
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory touch-pan-x pb-2 scrollbar-none cursor-grab active:cursor-grabbing select-none"
+            >
               {Array.from({ length: Math.max(1, house.specs.bedrooms) }).map((_, idx) => {
                 const roomImg = images[(idx + 1) % images.length] || images[0];
                 const bedDesc = idx === 0 ? '1 cama king' : idx === 1 ? '1 cama queen' : '2 camas de solteiro';
@@ -556,7 +776,8 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                     <img
                       src={roomImg}
                       alt={`Quarto ${idx + 1}`}
-                      className="w-full h-[112px] rounded-xl object-cover bg-gray-100"
+                      draggable={false}
+                      className="w-full h-[112px] rounded-xl object-cover bg-gray-100 pointer-events-none select-none"
                       referrerPolicy="no-referrer"
                     />
                     <div>
@@ -678,32 +899,95 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
           {/* Hairline Divider */}
           <div className="my-6 border-b border-gray-100" />
 
-          {/* Inline Interactive Calendar (Image 5 Style) */}
+          {/* Inline Interactive Calendar (100% Real, Synchronized & Intelligent) */}
           {(() => {
             const now = new Date();
-            const year = now.getFullYear();
-            const month = now.getMonth();
-            const monthName = now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-            const firstWeekday = new Date(year, month, 1).getDay();
-            const daysInMonth = new Date(year, month + 1, 0).getDate();
-            const todayNum = now.getDate();
-            const inDay = Number(nextAvailable.checkIn.split('-')[2]);
-            const outDay = Number(nextAvailable.checkOut.split('-')[2]);
-            const inMonth = Number(nextAvailable.checkIn.split('-')[1]) - 1;
+            const curYear = now.getFullYear();
+            const curMonth = now.getMonth();
+            const viewYear = calendarMonth.year;
+            const viewMonth = calendarMonth.month;
+            const monthDate = new Date(viewYear, viewMonth, 1);
+            const monthName = monthDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+            const firstWeekday = monthDate.getDay();
+            const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+            const isAtCurrentMonth = viewYear === curYear && viewMonth === curMonth;
+
+            const goPrevMonth = () => {
+              if (isAtCurrentMonth) return;
+              const prev = new Date(viewYear, viewMonth - 1, 1);
+              setCalendarMonth({ year: prev.getFullYear(), month: prev.getMonth() });
+            };
+
+            const goNextMonth = () => {
+              const next = new Date(viewYear, viewMonth + 1, 1);
+              setCalendarMonth({ year: next.getFullYear(), month: next.getMonth() });
+            };
+
+            const selectedInIso = selectionPhase === 'picking_out' ? internalDates.checkIn : effectiveCheckIn;
+            const selectedOutIso = selectionPhase === 'picking_out' ? '' : effectiveCheckOut;
 
             return (
               <div className="space-y-3">
-                <div>
-                  <h3 className="text-[19px] font-bold text-gray-900">
-                    {sampleNights} {sampleNights === 1 ? 'noite' : 'noites'} em {house.location.city}
-                  </h3>
-                  <p className="text-[13px] text-gray-500 mt-0.5">{sampleDateLabel}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-[19px] font-bold text-gray-900">
+                      {selectionPhase === 'picking_out'
+                        ? 'Escolha o check-out'
+                        : `${sampleNights} ${sampleNights === 1 ? 'noite' : 'noites'} em ${house.location.city}`}
+                    </h3>
+                    <p className="text-[13px] text-gray-500 mt-0.5">
+                      {selectionPhase === 'picking_out'
+                        ? `Check-in: ${internalDates.checkIn.split('-').reverse().join('/')} · Mín. ${minNights} noites`
+                        : sampleDateLabel}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const suggested = findNextAvailableDates(house.id, leads, Math.max(3, minNights));
+                      setInternalDates(suggested);
+                      onDatesChange?.(suggested);
+                      setSelectionPhase('idle');
+                      setCalendarFeedback(null);
+                      const d = parseLocalDate(suggested.checkIn);
+                      setCalendarMonth({ year: d.getFullYear(), month: d.getMonth() });
+                    }}
+                    className="text-[11px] font-bold text-gray-700 hover:text-[#E61E4D] underline shrink-0 pt-1 cursor-pointer"
+                  >
+                    Sugerir datas
+                  </button>
                 </div>
 
-                <div className="p-4 rounded-2xl border border-gray-200/80 bg-white">
-                  <div className="text-center text-[14px] font-bold text-gray-900 capitalize mb-3">
-                    {monthName}
+                {calendarFeedback && (
+                  <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                    {calendarFeedback}
                   </div>
+                )}
+
+                <div className="p-4 rounded-2xl border border-gray-200/80 bg-white">
+                  <div className="flex items-center justify-between mb-3">
+                    <button
+                      type="button"
+                      disabled={isAtCurrentMonth}
+                      onClick={goPrevMonth}
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-gray-700 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      title="Mês anterior"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <div className="text-center text-[14px] font-bold text-gray-900 capitalize">
+                      {monthName}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={goNextMonth}
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-gray-700 hover:bg-gray-100 cursor-pointer transition-colors"
+                      title="Próximo mês"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-gray-400 mb-2">
                     {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => (
                       <span key={i}>{d}</span>
@@ -715,20 +999,24 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                     ))}
                     {Array.from({ length: daysInMonth }).map((_, idx) => {
                       const day = idx + 1;
-                      const isPast = day < todayNum;
-                      const isSelectedEdge = inMonth === month && (day === inDay || day === outDay);
-                      const isInRange = inMonth === month && day > inDay && day < outDay;
+                      const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                      const isPast = iso < todayIso;
+                      const isBooked = isIsoDateBooked(iso);
+                      const isUnavailable = isPast || isBooked;
+                      const isSelectedEdge = iso === selectedInIso || (Boolean(selectedOutIso) && iso === selectedOutIso);
+                      const isInRange = Boolean(selectedOutIso) && iso > selectedInIso && iso < selectedOutIso;
                       return (
                         <button
                           key={day}
                           type="button"
-                          disabled={isPast}
-                          onClick={handleBookingClick}
+                          disabled={isUnavailable}
+                          onClick={() => handleSelectCalendarDay(iso)}
+                          title={isBooked ? 'Data já reservada' : isPast ? 'Data passada' : 'Selecionar data'}
                           className={`h-9 w-9 mx-auto flex items-center justify-center rounded-full transition-colors ${
-                            isPast
+                            isUnavailable
                               ? 'text-gray-300 line-through cursor-default'
                               : isSelectedEdge
-                              ? 'bg-gray-900 text-white font-bold cursor-pointer'
+                              ? 'bg-gray-900 text-white font-bold cursor-pointer shadow-xs'
                               : isInRange
                               ? 'bg-gray-100 text-gray-900 cursor-pointer'
                               : 'text-gray-800 hover:bg-gray-100 cursor-pointer'
@@ -739,6 +1027,20 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                       );
                     })}
                   </div>
+
+                  <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-full bg-gray-900 inline-block" />
+                        Selecionado
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-full bg-gray-200 inline-block" />
+                        Ocupado
+                      </span>
+                    </div>
+                    <span className="font-semibold text-gray-700">Mín. {minNights} noites</span>
+                  </div>
                 </div>
               </div>
             );
@@ -747,18 +1049,27 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
           {/* Hairline Divider */}
           <div className="my-6 border-b border-gray-100" />
 
-          {/* Reviews Summary Strip (Image 6 Style) */}
+          {/* Reviews Summary Strip (Swipeable Carousel) */}
           <div className="space-y-4">
-            <div className="flex items-center gap-1.5 text-[19px] font-bold text-gray-900">
-              <Star className="w-5 h-5 fill-gray-900 text-gray-900" />
-              <span>
-                {house.rating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} · {totalReviews} avaliações
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[19px] font-bold text-gray-900">
+                <Star className="w-5 h-5 fill-gray-900 text-gray-900" />
+                <span>
+                  {house.rating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} · {totalReviews} avaliações
+                </span>
+              </div>
+              {(house.reviews || []).length > 1 && (
+                <span className="text-[11px] font-medium text-gray-400 shrink-0">Arraste →</span>
+              )}
             </div>
 
             {(house.reviews || []).length > 0 && (
-              <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 scrollbar-none">
-                {(house.reviews || []).slice(0, 4).map((rev) => (
+              <div
+                ref={reviewsStripRef}
+                {...reviewsDragHandlers}
+                className="flex gap-4 overflow-x-auto snap-x snap-mandatory touch-pan-x pb-2 scrollbar-none cursor-grab active:cursor-grabbing select-none"
+              >
+                {(house.reviews || []).map((rev) => (
                   <div
                     key={rev.id}
                     className="snap-start shrink-0 w-[260px] pr-4 border-r border-gray-200/80 last:border-r-0 space-y-2"
@@ -767,7 +1078,8 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                       <img
                         src={rev.authorAvatarUrl || ASSETS.DEFAULT_HOUSE_COVER}
                         alt={rev.authorName}
-                        className="w-10 h-10 rounded-full object-cover bg-gray-100"
+                        draggable={false}
+                        className="w-10 h-10 rounded-full object-cover bg-gray-100 pointer-events-none select-none"
                         referrerPolicy="no-referrer"
                       />
                       <div className="min-w-0">
@@ -787,7 +1099,10 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                     <p className="text-[13px] text-gray-700 leading-relaxed line-clamp-4">{rev.comment}</p>
                     <button
                       type="button"
-                      onClick={onOpenReviews}
+                      onClick={() => {
+                        setLiveAction('Lendo avaliações dos hóspedes');
+                        onOpenReviews();
+                      }}
                       className="text-[13px] font-semibold text-gray-900 underline cursor-pointer"
                     >
                       Mostrar mais
@@ -799,8 +1114,11 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
 
             <button
               type="button"
-              onClick={onOpenReviews}
-              className="w-full py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-[14px] font-semibold text-gray-900 transition-colors cursor-pointer"
+              onClick={() => {
+                setLiveAction('Lendo todas as avaliações');
+                onOpenReviews();
+              }}
+              className="w-full py-3 rounded-full bg-gray-100 hover:bg-gray-200 text-[14px] font-semibold text-gray-900 transition-colors cursor-pointer"
             >
               Mostrar todas as {totalReviews} avaliações
             </button>
@@ -991,11 +1309,11 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
           </button>
         </div>
 
-        {/* Right Side: Magenta / Crimson Gradient "Reservar" Button */}
+        {/* Right Side: Magenta / Crimson Gradient "Reservar" Button (Rounded Pill) */}
         <button
           type="button"
           onClick={handleBookingClick}
-          className="bg-gradient-to-r from-[#E61E4D] via-[#E31C5F] to-[#D70466] text-white text-[15px] font-bold px-7 py-3 rounded-xl shadow-md hover:brightness-105 active:scale-95 transition-all cursor-pointer"
+          className="bg-gradient-to-r from-[#E61E4D] via-[#E31C5F] to-[#D70466] text-white text-[15px] font-bold px-8 py-3 rounded-full shadow-md hover:brightness-105 active:scale-95 transition-all cursor-pointer"
         >
           Reservar
         </button>

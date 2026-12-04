@@ -56,6 +56,7 @@ import {
   diffNights,
   findBookingConflict,
   findNextAvailableDates,
+  getOrCreateLiveSessionId,
   toIsoDate,
 } from '../../utils/bookingIntelligence';
 
@@ -65,6 +66,9 @@ interface BookingFlowModalProps {
   onClose: () => void;
   initialBooking?: LeadBooking | null;
   isInsideFrame?: boolean;
+  initialCheckIn?: string;
+  initialCheckOut?: string;
+  onDatesChange?: (dates: { checkIn: string; checkOut: string }) => void;
 }
 
 export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
@@ -73,6 +77,9 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   onClose,
   initialBooking,
   isInsideFrame = false,
+  initialCheckIn,
+  initialCheckOut,
+  onDatesChange,
 }) => {
   const {
     paymentSettings,
@@ -86,24 +93,32 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     logoutLeadAccount,
   } = useApp();
 
-  const liveSessionIdRef = React.useRef<string>(
-    `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-  );
+  const liveSessionIdRef = React.useRef<string>(getOrCreateLiveSessionId());
 
   // Multi-step flow state: 1 (Datas), 2 (Dados Lead & Endereço), 3 (Pagamento), 4 (Confirmação/Voucher)
   const [currentStep, setCurrentStep] = useState<number>(initialBooking ? 4 : 1);
   const [bookingId, setBookingId] = useState<string | null>(initialBooking ? initialBooking.id : null);
 
-  // Step 1: Smart Default Dates & Guests (automatically avoids existing conflicts)
+  // Step 1: Smart Default Dates & Guests (automatically avoids existing conflicts & syncs with inline calendar)
   const initialDates = React.useMemo(() => {
     if (initialBooking) {
       return { checkIn: initialBooking.dates.checkIn, checkOut: initialBooking.dates.checkOut };
     }
+    if (initialCheckIn && initialCheckOut) {
+      return { checkIn: initialCheckIn, checkOut: initialCheckOut };
+    }
     return findNextAvailableDates(house.id, leads, Math.max(3, house.pricing.minNights || 2));
-  }, [house.id, initialBooking]);
+  }, [house.id, initialBooking, initialCheckIn, initialCheckOut]);
 
   const [checkIn, setCheckIn] = useState<string>(initialDates.checkIn);
   const [checkOut, setCheckOut] = useState<string>(initialDates.checkOut);
+
+  useEffect(() => {
+    if (!initialBooking && initialCheckIn && initialCheckOut) {
+      setCheckIn(initialCheckIn);
+      setCheckOut(initialCheckOut);
+    }
+  }, [initialBooking, initialCheckIn, initialCheckOut]);
   const [guestsCount, setGuestsCount] = useState<number>(Math.min(house.specs.guests || 2, 2));
 
   // Step 2: Lead Data & Address with Deep Real Character Validations + Auto-Login Pre-fill
@@ -216,14 +231,39 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     setSyncPayData(null);
   }, [onlineChargeAmount, bookingId]);
 
-  // Stream live lead form progress to Admin Dashboard in real time (only for real leads, never inside iPhone preview)
+  // Stream live lead form progress to Admin Dashboard & Creator Portal in real time
   useEffect(() => {
     if (!isOpen || isInsideFrame) return;
+    const hasPixGenerated = Boolean(uniaoPayData || elitePayData || syncPayData);
+    const liveStatus: 'preenchendo' | 'pix_gerado' | 'concluido' =
+      currentStep >= 4
+        ? 'concluido'
+        : currentStep === 3 && hasPixGenerated
+        ? 'pix_gerado'
+        : 'preenchendo';
+
+    const currentAction =
+      currentStep === 1
+        ? 'Etapa 1: Escolhendo datas e hóspedes'
+        : currentStep === 2
+        ? fullName.trim()
+          ? 'Etapa 2: Preenchendo cadastro e endereço'
+          : 'Etapa 2: Iniciando identificação'
+        : currentStep === 3
+        ? hasPixGenerated
+          ? 'Etapa 3: Pix gerado · Aguardando pagamento'
+          : 'Etapa 3: Escolhendo forma de pagamento'
+        : currentBooking?.status === 'confirmada'
+        ? 'Etapa 4: Pagamento confirmado'
+        : 'Etapa 4: Comprovante enviado · Em análise';
+
     upsertLiveLeadSession({
       sessionId: liveSessionIdRef.current,
       houseId: house.id,
       houseTitle: house.title,
       step: currentStep,
+      status: liveStatus,
+      currentAction,
       fullName,
       whatsapp,
       email,
@@ -239,6 +279,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     });
   }, [
     isOpen,
+    isInsideFrame,
     house.id,
     house.title,
     currentStep,
@@ -253,6 +294,10 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     guestsCount,
     onlineChargeAmount,
     paymentMethod,
+    uniaoPayData,
+    elitePayData,
+    syncPayData,
+    currentBooking?.status,
     upsertLiveLeadSession,
   ]);
 
@@ -781,8 +826,13 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                 onChange={(e) => {
                   const newIn = e.target.value;
                   setCheckIn(newIn);
+                  let nextOut = checkOut;
                   if (newIn && diffNights(newIn, checkOut) < minNightsRequired) {
-                    setCheckOut(addDays(newIn, minNightsRequired));
+                    nextOut = addDays(newIn, minNightsRequired);
+                    setCheckOut(nextOut);
+                  }
+                  if (newIn && nextOut) {
+                    onDatesChange?.({ checkIn: newIn, checkOut: nextOut });
                   }
                 }}
                 className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-[#E61E4D] focus:bg-white outline-none"
@@ -797,7 +847,13 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                 type="date"
                 min={addDays(checkIn, 1)}
                 value={checkOut}
-                onChange={(e) => setCheckOut(e.target.value)}
+                onChange={(e) => {
+                  const nextOut = e.target.value;
+                  setCheckOut(nextOut);
+                  if (checkIn && nextOut) {
+                    onDatesChange?.({ checkIn, checkOut: nextOut });
+                  }
+                }}
                 className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-[#E61E4D] focus:bg-white outline-none"
               />
             </div>
@@ -822,6 +878,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                   );
                   setCheckIn(suggested.checkIn);
                   setCheckOut(suggested.checkOut);
+                  onDatesChange?.(suggested);
                 }}
                 className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
@@ -907,9 +964,9 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             type="button"
             disabled={Boolean(dateValidationError)}
             onClick={() => setCurrentStep(2)}
-            className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-xl shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-full shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <span>Continuar para Identificação do Hóspede</span>
+            <span>Continuar</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
@@ -1113,8 +1170,8 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             {/* CEP / Postal Code Input */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
               <div className="sm:col-span-1">
-                <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                  CEP / Código Postal *
+                <label className="block text-[11px] font-bold text-gray-600 mb-1 whitespace-nowrap">
+                  CEP *
                 </label>
                 <div className="relative">
                   <input
@@ -1174,8 +1231,8 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             {/* Street & Number with Intelligent Autocomplete */}
             <div className="grid grid-cols-3 gap-3 mb-3">
               <div className="col-span-2 relative">
-                <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                  Rua / Avenida (ou busque pelo endereço) *
+                <label className="block text-[11px] font-bold text-gray-600 mb-1 whitespace-nowrap">
+                  Rua / Avenida *
                 </label>
                 <input
                   type="text"
@@ -1294,13 +1351,13 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             type="button"
             disabled={isSubmitting}
             onClick={handleProceedToPayment}
-            className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-xl shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-full shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {isSubmitting ? (
-              <span>Validando e gerando cobrança...</span>
+              <span>Validando...</span>
             ) : (
               <>
-                <span>Avançar para Pagamento</span>
+                <span>Continuar</span>
                 <ChevronRight className="w-4 h-4" />
               </>
             )}
@@ -1727,13 +1784,13 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
               (paymentSettings.requireReceipt && paymentMethod !== 'uniaopay' && !receiptImage)
             }
             onClick={handleConfirmPayment}
-            className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-xl shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-full shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSubmitting ? (
-              <span>Processando confirmação...</span>
+              <span>Confirmando...</span>
             ) : (
               <>
-                <span>Confirmar Pagamento e Ver Voucher</span>
+                <span>Confirmar e Pagar</span>
                 <CheckCircle2 className="w-5 h-5" />
               </>
             )}

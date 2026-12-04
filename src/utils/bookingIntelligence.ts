@@ -246,3 +246,20 @@ export function calculateStayPricing(
     amountDueAtProperty: 0,
   };
 }
+
+/**
+ * Returns a stable live session ID per browser tab so HousePublicView and BookingFlowModal
+ * update the same real-time lead record without creating duplicates.
+ */
+export function getOrCreateLiveSessionId(): string {
+  const key = 'hostsmart_live_session_id';
+  try {
+    const existing = sessionStorage.getItem(key);
+    if (existing) return existing;
+    const created = `live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    sessionStorage.setItem(key, created);
+    return created;
+  } catch {
+    return `live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+}

@@ -923,11 +923,11 @@ export const AdminDashboard: React.FC = () => {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <strong className="text-slate-900 dark:text-white truncate">
-                            {session.fullName || 'Lead preenchendo dados...'}
+                            {session.fullName || 'Visitante no anúncio...'}
                           </strong>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span className="px-2 py-0.5 rounded-full bg-[#E61E4D]/15 text-[#E61E4D] font-bold text-[10px]">
-                              Etapa {session.step}/4
+                              {session.step <= 0 ? 'Navegando' : `Etapa ${session.step}/4`}
                             </span>
                             <button
                               type="button"
@@ -939,6 +939,11 @@ export const AdminDashboard: React.FC = () => {
                             </button>
                           </div>
                         </div>
+                        {session.currentAction && (
+                          <div className="text-[11px] font-semibold text-emerald-500 truncate">
+                            {session.currentAction}
+                          </div>
+                        )}
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {session.houseTitle} · {session.checkIn} → {session.checkOut}
                         </div>

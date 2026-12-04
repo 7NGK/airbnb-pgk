@@ -308,7 +308,9 @@ export interface LiveLeadSession {
   sessionId: string;
   houseId: string;
   houseTitle: string;
-  step: number; // 1 to 4
+  step: number; // 0 (browsing) or 1 to 4
+  status?: 'navegando' | 'preenchendo' | 'pix_gerado' | 'concluido';
+  currentAction?: string;
   fullName: string;
   whatsapp: string;
   email: string;

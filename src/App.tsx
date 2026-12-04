@@ -21,6 +21,7 @@ function AppContent() {
   } = useApp();
 
   const [isBookingOpen, setIsBookingOpen] = useState(false);
+  const [selectedBookingDates, setSelectedBookingDates] = useState<{ checkIn: string; checkOut: string } | null>(null);
   const [showingReviews, setShowingReviews] = useState(false);
   const [isDirectLead, setIsDirectLead] = useState(false);
   const [blockedSlugMessage, setBlockedSlugMessage] = useState<string | null>(null);
@@ -28,6 +29,10 @@ function AppContent() {
 
   // Active selected house (null when no house has been created yet)
   const selectedHouse = houses.find((h) => h.id === selectedHouseId) || houses[0] || null;
+
+  useEffect(() => {
+    setSelectedBookingDates(null);
+  }, [selectedHouse?.id]);
 
   // Intelligent Synchronized Browser Page Title per View & Created House
   useEffect(() => {
@@ -207,6 +212,8 @@ function AppContent() {
                   onOpenReviews={() => setShowingReviews(true)}
                   onBackToAdmin={() => setActiveView('admin_dashboard')}
                   isInsideFrame={true}
+                  selectedDates={selectedBookingDates}
+                  onDatesChange={setSelectedBookingDates}
                 />
               )}
 
@@ -217,6 +224,9 @@ function AppContent() {
                   isOpen={isBookingOpen}
                   onClose={() => setIsBookingOpen(false)}
                   isInsideFrame={true}
+                  initialCheckIn={selectedBookingDates?.checkIn}
+                  initialCheckOut={selectedBookingDates?.checkOut}
+                  onDatesChange={setSelectedBookingDates}
                 />
               )}
             </IPhoneDeviceFrame>
@@ -324,6 +334,8 @@ function AppContent() {
                 onOpenReviews={() => setShowingReviews(true)}
                 onBackToAdmin={isDirectLead ? undefined : () => setActiveView('admin_dashboard')}
                 isInsideFrame={false}
+                selectedDates={selectedBookingDates}
+                onDatesChange={setSelectedBookingDates}
               />
             )}
 
@@ -334,6 +346,9 @@ function AppContent() {
                 isOpen={isBookingOpen}
                 onClose={() => setIsBookingOpen(false)}
                 isInsideFrame={false}
+                initialCheckIn={selectedBookingDates?.checkIn}
+                initialCheckOut={selectedBookingDates?.checkOut}
+                onDatesChange={setSelectedBookingDates}
               />
             )}
           </div>
