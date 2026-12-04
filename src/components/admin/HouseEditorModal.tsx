@@ -77,6 +77,13 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const [isSuperhost, setIsSuperhost] = useState(house?.host.isSuperhost ?? true);
   const [hostExperience, setHostExperience] = useState(house?.host.experience || '2 anos hospedando');
   const [hostBio, setHostBio] = useState(house?.host.bio || '');
+  const [hostWork, setHostWork] = useState(house?.host.work || 'Anfitrião profissional · Gestão de estadias exclusivas');
+  const [hostCuriosity, setHostCuriosity] = useState(house?.host.curiosity || 'Self check-in automatizado & suporte dedicado');
+  const [hostResponseRate, setHostResponseRate] = useState(house?.host.responseRate || '100%');
+  const [hostResponseTime, setHostResponseTime] = useState(house?.host.responseTime || 'Responde em até 1 hora');
+  const [hostTotalReviews, setHostTotalReviews] = useState<number>(house?.host.totalReviewsCount ?? house?.reviewsCount ?? 156);
+  const [hostRating, setHostRating] = useState<number>(house?.host.hostRating ?? house?.rating ?? 4.97);
+  const [urgencyBadgeText, setUrgencyBadgeText] = useState(house?.urgencyBadgeText || '');
 
   // Pricing
   const [pricePerNight, setPricePerNight] = useState(house?.pricing.pricePerNight || 1200);
@@ -114,6 +121,16 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const [city, setCity] = useState(house?.location.city || 'Yucca Valley');
   const [state, setState] = useState(house?.location.state || 'Califórnia');
   const [country, setCountry] = useState(house?.location.country || 'Estados Unidos');
+  const [neighborhoodDescription, setNeighborhoodDescription] = useState(
+    house?.location.neighborhoodDescription || ''
+  );
+
+  // House Rules (Editable)
+  const [checkInTime, setCheckInTime] = useState(house?.houseRules.checkInTime || '15:00');
+  const [checkOutTime, setCheckOutTime] = useState(house?.houseRules.checkOutTime || '11:00');
+  const [petsAllowed, setPetsAllowed] = useState(house?.houseRules.petsAllowed ?? false);
+  const [partiesAllowed, setPartiesAllowed] = useState(house?.houseRules.partiesAllowed ?? false);
+  const [smokingAllowed, setSmokingAllowed] = useState(house?.houseRules.smokingAllowed ?? false);
 
   // Reviews & Comments
   const [reviews, setReviews] = useState<HouseReview[]>(
@@ -297,7 +314,14 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
         isSuperhost,
         experience: hostExperience || 'Anfitrião',
         bio: hostBio,
+        work: hostWork,
+        curiosity: hostCuriosity,
+        responseRate: hostResponseRate,
+        responseTime: hostResponseTime,
+        totalReviewsCount: Number(hostTotalReviews) || recalc.reviewsCount,
+        hostRating: Number(hostRating) || recalc.rating,
       },
+      urgencyBadgeText: urgencyBadgeText.trim() || undefined,
       highlights: house?.highlights || [
         {
           id: 'hl-self',
@@ -323,19 +347,20 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
         onlineReservationFee: Number(onlineReservationFee) || 0,
       },
       amenities: parsedAmenities,
-      houseRules: house?.houseRules || {
-        checkInTime: '15:00',
-        checkOutTime: '11:00',
+      houseRules: {
+        checkInTime: checkInTime || '15:00',
+        checkOutTime: checkOutTime || '11:00',
         maxGuests: Number(guests) || 1,
-        petsAllowed: false,
-        smokingAllowed: false,
-        partiesAllowed: false,
+        petsAllowed,
+        smokingAllowed,
+        partiesAllowed,
       },
       location: {
         address: address || 'Endereço do imóvel',
         city: city || 'Cidade',
         state: state || 'Estado',
         country: country || 'Brasil',
+        neighborhoodDescription: neighborhoodDescription.trim() || undefined,
       },
       checkInSecret: {
         lockPassword: lockPassword || '8924#',
@@ -373,6 +398,19 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
     isSuperhost,
     hostExperience,
     hostBio,
+    hostWork,
+    hostCuriosity,
+    hostResponseRate,
+    hostResponseTime,
+    hostTotalReviews,
+    hostRating,
+    urgencyBadgeText,
+    neighborhoodDescription,
+    checkInTime,
+    checkOutTime,
+    petsAllowed,
+    partiesAllowed,
+    smokingAllowed,
     images,
     pricePerNight,
     cleaningFee,
@@ -510,18 +548,19 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
       },
       amenities: parsedAmenities,
       houseRules: {
-        checkInTime: '15:00',
-        checkOutTime: '11:00',
+        checkInTime: checkInTime.trim() || '15:00',
+        checkOutTime: checkOutTime.trim() || '11:00',
         maxGuests: Number(guests),
-        petsAllowed: false,
-        smokingAllowed: false,
-        partiesAllowed: false,
+        petsAllowed,
+        smokingAllowed,
+        partiesAllowed,
       },
       location: {
         address: address.trim(),
         city: city.trim(),
         state: state.trim(),
         country: country.trim(),
+        neighborhoodDescription: neighborhoodDescription.trim() || undefined,
       },
       checkInSecret: {
         lockPassword: lockPassword.trim(),
@@ -1168,6 +1207,101 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs"
                 />
               </div>
+
+              {/* Complete Editable Host Card & Metrics (Synced 100% Live) */}
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 space-y-3">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Métricas & Detalhes do Card "Conheça seu anfitrião"
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Meu Trabalho / Profissão
+                    </label>
+                    <input
+                      type="text"
+                      value={hostWork}
+                      onChange={(e) => setHostWork(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Curiosidade / Diferencial
+                    </label>
+                    <input
+                      type="text"
+                      value={hostCuriosity}
+                      onChange={(e) => setHostCuriosity(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Taxa de Resposta
+                    </label>
+                    <input
+                      type="text"
+                      value={hostResponseRate}
+                      onChange={(e) => setHostResponseRate(e.target.value)}
+                      placeholder="100%"
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Tempo de Resposta
+                    </label>
+                    <input
+                      type="text"
+                      value={hostResponseTime}
+                      onChange={(e) => setHostResponseTime(e.target.value)}
+                      placeholder="Responde em até 1 hora"
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Total de Avaliações (Card Anfitrião)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={hostTotalReviews}
+                      onChange={(e) => setHostTotalReviews(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Nota Média do Anfitrião (Estrelas)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={5}
+                      step="0.01"
+                      value={hostRating}
+                      onChange={(e) => setHostRating(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    Texto da Pílula de Reserva / Urgência (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={urgencyBadgeText}
+                    onChange={(e) => setUrgencyBadgeText(e.target.value)}
+                    placeholder="Ex: Corra, você só tem mais 11 horas para reservar"
+                    className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                  />
+                </div>
+              </div>
             </div>
           )}
 
@@ -1397,6 +1531,67 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Editable House Rules & Neighborhood Highlights */}
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 space-y-3">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Regras da Casa & Destaques do Bairro (Sincronizado no Mapa & Rodapé)
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Horário Check-in</label>
+                    <input
+                      type="text"
+                      value={checkInTime}
+                      onChange={(e) => setCheckInTime(e.target.value)}
+                      placeholder="15:00"
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Horário Check-out</label>
+                    <input
+                      type="text"
+                      value={checkOutTime}
+                      onChange={(e) => setCheckOutTime(e.target.value)}
+                      placeholder="11:00"
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-4 pt-1">
+                  <CustomCheckbox
+                    checked={petsAllowed}
+                    onChange={setPetsAllowed}
+                    label={<span className="text-xs font-semibold text-gray-700">Aceita Pets</span>}
+                  />
+                  <CustomCheckbox
+                    checked={partiesAllowed}
+                    onChange={setPartiesAllowed}
+                    label={<span className="text-xs font-semibold text-gray-700">Permite Festas/Eventos</span>}
+                  />
+                  <CustomCheckbox
+                    checked={smokingAllowed}
+                    onChange={setSmokingAllowed}
+                    label={<span className="text-xs font-semibold text-gray-700">Permite Fumar</span>}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    Destaques do Bairro (Exibido abaixo do mapa)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={neighborhoodDescription}
+                    onChange={(e) => setNeighborhoodDescription(e.target.value)}
+                    placeholder="Descreva os principais atrativos próximos, praias, restaurantes ou facilidades..."
+                    className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
                   />
                 </div>
               </div>

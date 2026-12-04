@@ -68,7 +68,14 @@ export interface HouseListing {
     isSuperhost: boolean;
     experience: string;
     bio?: string;
+    work?: string;
+    curiosity?: string;
+    responseRate?: string;
+    responseTime?: string;
+    totalReviewsCount?: number;
+    hostRating?: number;
   };
+  urgencyBadgeText?: string;
   highlights: Array<{
     id: string;
     icon: 'door' | 'key' | 'sparkles' | 'calendar' | 'shield' | 'clock' | 'map';

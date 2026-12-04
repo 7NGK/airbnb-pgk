@@ -836,12 +836,19 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
 
               <div className="w-[115px] shrink-0 divide-y divide-gray-200/80 text-left">
                 <div className="pb-2.5">
-                  <div className="text-[18px] font-extrabold text-gray-900 leading-none">{totalReviews}</div>
+                  <div className="text-[18px] font-extrabold text-gray-900 leading-none">
+                    {house.host.totalReviewsCount ?? totalReviews}
+                  </div>
                   <div className="text-[10px] font-semibold text-gray-500 mt-1">avaliações</div>
                 </div>
                 <div className="py-2.5">
                   <div className="text-[18px] font-extrabold text-gray-900 leading-none flex items-center gap-1">
-                    <span>{house.rating.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span>
+                      {(house.host.hostRating ?? house.rating).toLocaleString('pt-BR', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </span>
                     <Star className="w-3.5 h-3.5 fill-gray-900 text-gray-900" />
                   </div>
                   <div className="text-[10px] font-semibold text-gray-500 mt-1">estrelas</div>
@@ -855,17 +862,19 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
             <div className="space-y-2.5 text-[14px] text-gray-700">
               <div className="flex items-center gap-3">
                 <Briefcase className="w-5 h-5 text-gray-700 shrink-0" />
-                <span>Anfitrião profissional · Gestão de estadias exclusivas</span>
+                <span>{house.host.work || 'Anfitrião profissional · Gestão de estadias exclusivas'}</span>
               </div>
               <div className="flex items-center gap-3">
                 <Lightbulb className="w-5 h-5 text-gray-700 shrink-0" />
-                <span>Self check-in automatizado & suporte dedicado</span>
+                <span>{house.host.curiosity || 'Self check-in automatizado & suporte dedicado'}</span>
               </div>
             </div>
 
             <div className="space-y-1.5 pt-1">
               <h4 className="text-[15px] font-bold text-gray-900">Informações do anfitrião</h4>
-              <p className="text-[13px] text-gray-600">Taxa de resposta: 100% · Responde em até 1 hora</p>
+              <p className="text-[13px] text-gray-600">
+                Taxa de resposta: {house.host.responseRate || '100%'} · {house.host.responseTime || 'Responde em até 1 hora'}
+              </p>
             </div>
 
             <button
@@ -950,7 +959,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
         <div className="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-30 pointer-events-none">
           <div className="bg-gray-100/95 backdrop-blur-xs border border-gray-200/80 shadow-sm rounded-full px-3.5 py-1 flex items-center gap-1.5 text-[11px] font-semibold text-gray-800 whitespace-nowrap">
             <AlarmClock className="w-3.5 h-3.5 text-gray-700" />
-            <span>Reserva direta garantida · {sampleDateLabel}</span>
+            <span>{house.urgencyBadgeText || `Reserva direta garantida · ${sampleDateLabel}`}</span>
           </div>
         </div>
       )}
