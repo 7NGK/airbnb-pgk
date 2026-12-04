@@ -444,8 +444,19 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                 referrerPolicy="no-referrer"
               />
               {house.host.isSuperhost && (
-                <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#E61E4D] text-white flex items-center justify-center shadow-sm ring-2 ring-white">
-                  <Star className="w-3 h-3 fill-white text-white" />
+                <div
+                  className="absolute -bottom-1 -right-1 w-6 h-6 flex items-center justify-center drop-shadow-sm"
+                  title="Superhost Verificado"
+                >
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
+                    <path
+                      d="M5 3.5C5 2.67 5.67 2 6.5 2H17.5C18.33 2 19 2.67 19 3.5V12.5L12 16.5L5 12.5V3.5Z"
+                      fill="#E61E4D"
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                    />
+                    <circle cx="15.5" cy="17.5" r="3.2" fill="#E61E4D" stroke="#FFFFFF" strokeWidth="1.5" />
+                  </svg>
                 </div>
               )}
             </div>

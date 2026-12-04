@@ -563,6 +563,98 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const currentStepIndex = Math.max(0, tabOrder.indexOf(activeTab));
   const stepProgressPercent = Math.round(((currentStepIndex + 1) / tabOrder.length) * 100);
 
+  const completionChecks = [
+    Boolean(title.trim().length >= 5),
+    Boolean(city.trim() && state.trim()),
+    images.length >= 2,
+    Boolean(description.trim().length >= 40),
+    Number(pricePerNight) > 0,
+    Boolean(lockPassword.trim()),
+    reviews.length > 0,
+  ];
+  const completionScore = Math.round(
+    (completionChecks.filter(Boolean).length / completionChecks.length) * 100
+  );
+
+  const applyInteractivePreset = (presetKey: 'desert' | 'beach' | 'mountain' | 'loft') => {
+    const presets = {
+      desert: {
+        title: 'Um oásis no deserto com spa',
+        subtitle: 'Casa inteira em Yucca Valley, Estados Unidos',
+        city: 'Yucca Valley',
+        state: 'Califórnia',
+        country: 'Estados Unidos',
+        price: 1200,
+        guests: 4,
+        bedrooms: 2,
+        beds: 2,
+        baths: 1,
+        desc: 'Refúgio arquitetônico exclusivo no deserto com piscina aquecida, spa privativo sob as estrelas, lareira externa e self check-in digital.',
+      },
+      beach: {
+        title: 'Cobertura Frente Mar com Piscina Infinita',
+        subtitle: 'Cobertura inteira em Balneário Camboriú, Brasil',
+        city: 'Balneário Camboriú',
+        state: 'SC',
+        country: 'Brasil',
+        price: 1650,
+        guests: 6,
+        bedrooms: 3,
+        beds: 4,
+        baths: 3,
+        desc: 'Vista panorâmica 180° para o oceano, varanda gourmet com churrasqueira, piscina privativa aquecida e fechadura biométrica inteligente.',
+      },
+      mountain: {
+        title: 'Chalé Alpino com Lareira & Jacuzzi',
+        subtitle: 'Chalé inteiro em Campos do Jordão, Brasil',
+        city: 'Campos do Jordão',
+        state: 'SP',
+        country: 'Brasil',
+        price: 980,
+        guests: 4,
+        bedrooms: 2,
+        beds: 2,
+        baths: 2,
+        desc: 'Imerso na mata de araucárias, com lareira central, hidromassagem aquecida com cromoterapia, cozinha completa e Wi-Fi fibra.',
+      },
+      loft: {
+        title: 'Loft Design Panorâmico no Centro',
+        subtitle: 'Loft inteiro em São Paulo, Brasil',
+        city: 'São Paulo',
+        state: 'SP',
+        country: 'Brasil',
+        price: 620,
+        guests: 2,
+        bedrooms: 1,
+        beds: 1,
+        baths: 1,
+        desc: 'Pé-direito duplo, automação residencial completa, estação de home office ultrarrápida e acesso 24h com senha exclusiva.',
+      },
+    }[presetKey];
+
+    setTitle(presets.title);
+    setSubtitle(presets.subtitle);
+    setCity(presets.city);
+    setState(presets.state);
+    setCountry(presets.country);
+    setPricePerNight(presets.price);
+    setGuests(presets.guests);
+    setBedrooms(presets.bedrooms);
+    setBeds(presets.beds);
+    setBaths(presets.baths);
+    setDescription(presets.desc);
+    setSlug(
+      presets.title
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '')
+    );
+    setAiAppliedBanner(`Modelo "${presets.title}" aplicado! Ajuste fotos e valores ou clique em Próxima.`);
+    setTimeout(() => setAiAppliedBanner(null), 4000);
+  };
+
   return (
     <div className="fixed inset-0 z-50 w-full h-[100dvh] bg-white dark:bg-[#0f172a] flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] animate-in fade-in duration-150">
       <div className="relative w-full h-full flex flex-col overflow-hidden">
@@ -577,6 +669,9 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                 </h2>
                 <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
                   Etapa {currentStepIndex + 1} de {tabOrder.length}
+                </span>
+                <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 shrink-0">
+                  Qualidade: {completionScore}%
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 truncate">
@@ -668,6 +763,36 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
           {/* TAB 1: GERAL */}
           {activeTab === 'geral' && (
             <div className="space-y-4">
+              {/* Interactive Quick-Templates Bar */}
+              <div className="p-3.5 bg-gradient-to-r from-slate-900 to-[#131c2e] border border-slate-800 rounded-2xl space-y-2.5 text-white">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#E61E4D]" />
+                    Modelos Interativos (1 Clique)
+                  </span>
+                  <span className="text-[10px] text-emerald-400 font-semibold">Atualiza o Preview ao Vivo</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { key: 'desert', label: 'Oásis Deserto' },
+                      { key: 'beach', label: 'Cobertura Mar' },
+                      { key: 'mountain', label: 'Chalé Serra' },
+                      { key: 'loft', label: 'Loft Urbano' },
+                    ] as const
+                  ).map((tpl) => (
+                    <button
+                      key={tpl.key}
+                      type="button"
+                      onClick={() => applyInteractivePreset(tpl.key)}
+                      className="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-[#E61E4D]/20 border border-white/10 hover:border-[#E61E4D]/50 text-[11px] font-bold text-slate-200 transition-all cursor-pointer text-center"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Status Selector & Unique Link */}
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>
