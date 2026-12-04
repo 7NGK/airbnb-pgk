@@ -390,13 +390,16 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
 
   const getAmenityIcon = (name: string) => {
     const lower = name.toLowerCase();
-    if (lower.includes('wi-fi') || lower.includes('internet')) return <Wifi className="w-5 h-5 text-gray-700" />;
-    if (lower.includes('piscina') || lower.includes('spa') || lower.includes('jacuzzi')) return <Waves className="w-5 h-5 text-gray-700" />;
-    if (lower.includes('tv') || lower.includes('netflix')) return <Tv className="w-5 h-5 text-gray-700" />;
-    if (lower.includes('estacionamento') || lower.includes('garagem') || lower.includes('carro')) return <Car className="w-5 h-5 text-gray-700" />;
-    if (lower.includes('cozinha') || lower.includes('chef') || lower.includes('cafeteira')) return <UtensilsCrossed className="w-5 h-5 text-gray-700" />;
-    if (lower.includes('ar-condicionado') || lower.includes('aquecimento')) return <Wind className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('wi-fi') || lower.includes('wifi') || lower.includes('internet')) return <Wifi className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('piscina') || lower.includes('spa') || lower.includes('jacuzzi') || lower.includes('mar')) return <Waves className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('tv') || lower.includes('netflix') || lower.includes('streaming')) return <Tv className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('estacionamento') || lower.includes('garagem') || lower.includes('carro') || lower.includes('vaga')) return <Car className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('cozinha') || lower.includes('chef') || lower.includes('cafeteira') || lower.includes('gourmet')) return <UtensilsCrossed className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('ar-condicionado') || lower.includes('aquecimento') || lower.includes('climatiz')) return <Wind className="w-5 h-5 text-gray-700" />;
     if (lower.includes('fogueira') || lower.includes('churrasqueira') || lower.includes('lareira')) return <Flame className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('fechadura') || lower.includes('self check-in')) return <DoorOpen className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('varanda') || lower.includes('terraço') || lower.includes('quintal')) return <Home className="w-5 h-5 text-gray-700" />;
+    if (lower.includes('segurança') || lower.includes('câmera')) return <ShieldCheck className="w-5 h-5 text-gray-700" />;
     return <CheckCircle2 className="w-5 h-5 text-gray-700" />;
   };
 
@@ -585,70 +588,72 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               </div>
             </button>
 
-            {/* Vertical Divider */}
-            <div className="h-10 w-[1px] bg-gray-200" />
+            {/* Column 2: Guest Favorite with High-Fidelity SVG Laurel Branches (controlled by house.isGuestFavorite) */}
+            {house.isGuestFavorite && (
+              <>
+                <div className="h-10 w-[1px] bg-gray-200" />
+                <div className="flex-[1.5] px-2 flex items-center justify-center gap-2">
+                  {/* Left Laurel Branch Vector (Organic Laurel Wreath) */}
+                  <svg
+                    className="w-5 h-9 text-[#222222] shrink-0"
+                    viewBox="0 0 24 38"
+                    fill="currentColor"
+                    stroke="currentColor"
+                  >
+                    {/* Central Curved Stem */}
+                    <path
+                      d="M19 3 C13 11 11 25 18 35"
+                      fill="none"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                    {/* Leaf pairs angled along the curve */}
+                    <path d="M17.5 3.5 C15.5 2 12.5 3 13 5 C13.5 7 16.5 6 17.5 3.5 Z" strokeWidth="0.5" />
+                    <path d="M14.5 9 C11 8 8 10 9.5 12 C11 14 14 11.5 14.5 9 Z" strokeWidth="0.5" />
+                    <path d="M17 10.5 C19 9 22 9.5 21.5 12 C21 14 18 13 17 10.5 Z" strokeWidth="0.5" />
+                    <path d="M12 17 C8.5 16.5 6.5 19 8.5 21 C10.5 23 12.5 19.5 12 17 Z" strokeWidth="0.5" />
+                    <path d="M15 18 C17.5 16.5 20.5 17.5 20 20 C19.5 22 16.5 20.5 15 18 Z" strokeWidth="0.5" />
+                    <path d="M11 25 C8 25 7 28 9.5 29.5 C12 31 13 27.5 11 25 Z" strokeWidth="0.5" />
+                    <path d="M14.5 25.5 C17 24.5 20 26 19 28.5 C18 30.5 15.5 28.5 14.5 25.5 Z" strokeWidth="0.5" />
+                    <path d="M13.5 32 C10.5 33 10.5 36.5 13.5 36.5 C16 36.5 16.5 33.5 13.5 32 Z" strokeWidth="0.5" />
+                  </svg>
 
-            {/* Column 2: Guest Favorite with High-Fidelity SVG Laurel Branches */}
-            <div className="flex-[1.5] px-2 flex items-center justify-center gap-2">
-              {/* Left Laurel Branch Vector (Organic Laurel Wreath) */}
-              <svg
-                className="w-5 h-9 text-[#222222] shrink-0"
-                viewBox="0 0 24 38"
-                fill="currentColor"
-                stroke="currentColor"
-              >
-                {/* Central Curved Stem */}
-                <path
-                  d="M19 3 C13 11 11 25 18 35"
-                  fill="none"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-                {/* Leaf pairs angled along the curve */}
-                <path d="M17.5 3.5 C15.5 2 12.5 3 13 5 C13.5 7 16.5 6 17.5 3.5 Z" strokeWidth="0.5" />
-                <path d="M14.5 9 C11 8 8 10 9.5 12 C11 14 14 11.5 14.5 9 Z" strokeWidth="0.5" />
-                <path d="M17 10.5 C19 9 22 9.5 21.5 12 C21 14 18 13 17 10.5 Z" strokeWidth="0.5" />
-                <path d="M12 17 C8.5 16.5 6.5 19 8.5 21 C10.5 23 12.5 19.5 12 17 Z" strokeWidth="0.5" />
-                <path d="M15 18 C17.5 16.5 20.5 17.5 20 20 C19.5 22 16.5 20.5 15 18 Z" strokeWidth="0.5" />
-                <path d="M11 25 C8 25 7 28 9.5 29.5 C12 31 13 27.5 11 25 Z" strokeWidth="0.5" />
-                <path d="M14.5 25.5 C17 24.5 20 26 19 28.5 C18 30.5 15.5 28.5 14.5 25.5 Z" strokeWidth="0.5" />
-                <path d="M13.5 32 C10.5 33 10.5 36.5 13.5 36.5 C16 36.5 16.5 33.5 13.5 32 Z" strokeWidth="0.5" />
-              </svg>
+                  <div className="text-center">
+                    <div className="text-[13px] font-bold text-gray-900 leading-tight">
+                      Preferido
+                    </div>
+                    <div className="text-[13px] font-bold text-gray-900 leading-tight">
+                      dos hóspedes
+                    </div>
+                  </div>
 
-              <div className="text-center">
-                <div className="text-[13px] font-bold text-gray-900 leading-tight">
-                  Preferido
+                  {/* Right Laurel Branch Vector (Mirrored) */}
+                  <svg
+                    className="w-5 h-9 text-[#222222] shrink-0"
+                    viewBox="0 0 24 38"
+                    fill="currentColor"
+                    stroke="currentColor"
+                  >
+                    {/* Central Curved Stem (Mirrored) */}
+                    <path
+                      d="M5 3 C11 11 13 25 6 35"
+                      fill="none"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                    {/* Leaf pairs angled along the curve */}
+                    <path d="M6.5 3.5 C8.5 2 11.5 3 11 5 C10.5 7 7.5 6 6.5 3.5 Z" strokeWidth="0.5" />
+                    <path d="M9.5 9 C13 8 16 10 14.5 12 C13 14 10 11.5 9.5 9 Z" strokeWidth="0.5" />
+                    <path d="M7 10.5 C5 9 2 9.5 2.5 12 C3 14 6 13 7 10.5 Z" strokeWidth="0.5" />
+                    <path d="M12 17 C15.5 16.5 17.5 19 15.5 21 C13.5 23 11.5 19.5 12 17 Z" strokeWidth="0.5" />
+                    <path d="M9 18 C6.5 16.5 3.5 17.5 4 20 C4.5 22 7.5 20.5 9 18 Z" strokeWidth="0.5" />
+                    <path d="M13 25 C16 25 17 28 14.5 29.5 C12 31 11 27.5 13 25 Z" strokeWidth="0.5" />
+                    <path d="M9.5 25.5 C7 24.5 4 26 5 28.5 C6 30.5 8.5 28.5 9.5 25.5 Z" strokeWidth="0.5" />
+                    <path d="M10.5 32 C13.5 33 13.5 36.5 10.5 36.5 C8 36.5 7.5 33.5 10.5 32 Z" strokeWidth="0.5" />
+                  </svg>
                 </div>
-                <div className="text-[13px] font-bold text-gray-900 leading-tight">
-                  dos hóspedes
-                </div>
-              </div>
-
-              {/* Right Laurel Branch Vector (Mirrored) */}
-              <svg
-                className="w-5 h-9 text-[#222222] shrink-0"
-                viewBox="0 0 24 38"
-                fill="currentColor"
-                stroke="currentColor"
-              >
-                {/* Central Curved Stem (Mirrored) */}
-                <path
-                  d="M5 3 C11 11 13 25 6 35"
-                  fill="none"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-                {/* Leaf pairs angled along the curve */}
-                <path d="M6.5 3.5 C8.5 2 11.5 3 11 5 C10.5 7 7.5 6 6.5 3.5 Z" strokeWidth="0.5" />
-                <path d="M9.5 9 C13 8 16 10 14.5 12 C13 14 10 11.5 9.5 9 Z" strokeWidth="0.5" />
-                <path d="M7 10.5 C5 9 2 9.5 2.5 12 C3 14 6 13 7 10.5 Z" strokeWidth="0.5" />
-                <path d="M12 17 C15.5 16.5 17.5 19 15.5 21 C13.5 23 11.5 19.5 12 17 Z" strokeWidth="0.5" />
-                <path d="M9 18 C6.5 16.5 3.5 17.5 4 20 C4.5 22 7.5 20.5 9 18 Z" strokeWidth="0.5" />
-                <path d="M13 25 C16 25 17 28 14.5 29.5 C12 31 11 27.5 13 25 Z" strokeWidth="0.5" />
-                <path d="M9.5 25.5 C7 24.5 4 26 5 28.5 C6 30.5 8.5 28.5 9.5 25.5 Z" strokeWidth="0.5" />
-                <path d="M10.5 32 C13.5 33 13.5 36.5 10.5 36.5 C8 36.5 7.5 33.5 10.5 32 Z" strokeWidth="0.5" />
-              </svg>
-            </div>
+              </>
+            )}
 
             {/* Vertical Divider */}
             <div className="h-10 w-[1px] bg-gray-200" />

@@ -19,6 +19,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Wifi,
+  Waves,
+  Tv,
+  Car,
+  UtensilsCrossed,
+  Wind,
+  Flame,
+  Minus,
+  Dices,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { HouseListing, HouseReview, ReviewerPreset } from '../../types';
@@ -109,6 +117,79 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const [amenitiesText, setAmenitiesText] = useState(
     house?.amenities.join('\n') || ''
   );
+  const [customAmenityName, setCustomAmenityName] = useState('');
+  const [customAmenityQty, setCustomAmenityQty] = useState(1);
+  const [customAmenityIconKey, setCustomAmenityIconKey] = useState<string>('wifi');
+
+  const STANDARD_AMENITIES = [
+    { id: 'wifi', label: 'Wi-Fi ultrarrápido', icon: <Wifi className="w-4 h-4" /> },
+    { id: 'pool', label: 'Piscina privativa', icon: <Waves className="w-4 h-4" /> },
+    { id: 'spa', label: 'Spa / Jacuzzi aquecido', icon: <Waves className="w-4 h-4" /> },
+    { id: 'ac', label: 'Ar-condicionado', icon: <Wind className="w-4 h-4" /> },
+    { id: 'tv', label: 'Smart TV 4K', icon: <Tv className="w-4 h-4" /> },
+    { id: 'kitchen', label: 'Cozinha completa', icon: <UtensilsCrossed className="w-4 h-4" /> },
+    { id: 'parking', label: 'Estacionamento gratuito', icon: <Car className="w-4 h-4" /> },
+    { id: 'grill', label: 'Churrasqueira gourmet', icon: <Flame className="w-4 h-4" /> },
+    { id: 'balcony', label: 'Varanda privativa', icon: <Home className="w-4 h-4" /> },
+    { id: 'lock', label: 'Fechadura eletrônica', icon: <KeyRound className="w-4 h-4" /> },
+    { id: 'fireplace', label: 'Lareira / Fogueira', icon: <Flame className="w-4 h-4" /> },
+    { id: 'security', label: 'Câmeras de segurança externas', icon: <ShieldCheck className="w-4 h-4" /> },
+  ];
+
+  const amenitiesList = useMemo(
+    () => amenitiesText.split('\n').map((s) => s.trim()).filter(Boolean),
+    [amenitiesText]
+  );
+
+  const findAmenityQty = (baseLabel: string): number => {
+    const lower = baseLabel.toLowerCase();
+    for (const line of amenitiesList) {
+      const m = line.match(/^(\d+)\s*x\s+(.+)$/i);
+      const cleanLine = (m ? m[2] : line).trim().toLowerCase();
+      if (cleanLine === lower) {
+        return m ? Math.max(1, Number(m[1])) : 1;
+      }
+    }
+    return 0;
+  };
+
+  const setStandardAmenityQty = (baseLabel: string, nextQty: number) => {
+    const lower = baseLabel.toLowerCase();
+    const filtered = amenitiesList.filter((line) => {
+      const m = line.match(/^(\d+)\s*x\s+(.+)$/i);
+      return (m ? m[2] : line).trim().toLowerCase() !== lower;
+    });
+    if (nextQty > 0) {
+      filtered.push(nextQty > 1 ? `${nextQty}x ${baseLabel}` : baseLabel);
+    }
+    setAmenitiesText(filtered.join('\n'));
+  };
+
+  const handleGenerateRandomAmenities = () => {
+    const pool = [...STANDARD_AMENITIES].sort(() => Math.random() - 0.5).slice(0, 7);
+    const lines = pool.map((item) => {
+      if (item.id === 'ac' || item.id === 'tv') {
+        const qty = Math.max(1, Math.min(4, Number(bedrooms) || 2));
+        return qty > 1 ? `${qty}x ${item.label}` : item.label;
+      }
+      return item.label;
+    });
+    setAmenitiesText(lines.join('\n'));
+  };
+
+  const handleAddCustomAmenity = () => {
+    const trimmed = customAmenityName.trim();
+    if (!trimmed) return;
+    const prefix = customAmenityQty > 1 ? `${customAmenityQty}x ` : '';
+    const iconTag =
+      customAmenityIconKey === 'wifi' && !trimmed.toLowerCase().includes('wi-fi')
+        ? 'Wi-Fi · '
+        : '';
+    const finalLine = `${prefix}${iconTag}${trimmed}`;
+    setAmenitiesText([...amenitiesList, finalLine].join('\n'));
+    setCustomAmenityName('');
+    setCustomAmenityQty(1);
+  };
 
   // CheckIn Secret & Rules
   const [lockPassword, setLockPassword] = useState(house?.checkInSecret.lockPassword || '');
@@ -986,15 +1067,137 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
-                  Comodidades (uma por linha)
-                </label>
+              {/* Construtor Inteligente de Comodidades */}
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#131c2e] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-200">
+                      Comodidades do Imóvel ({amenitiesList.length})
+                    </label>
+                    <p className="text-[11px] text-slate-400">
+                      Escolha os ícones padrão, defina a quantidade ou escreva personalizado.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateRandomAmenities}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Dices className="w-3.5 h-3.5 text-[#E61E4D]" />
+                    <span>Gerar Aleatório</span>
+                  </button>
+                </div>
+
+                {/* Grid de Comodidades Padrão com Ícones Vetoriais e Quantidade */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {STANDARD_AMENITIES.map((item) => {
+                    const qty = findAmenityQty(item.label);
+                    const isActive = qty > 0;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all ${
+                          isActive
+                            ? 'bg-[#E61E4D]/15 border-[#E61E4D] text-white'
+                            : 'bg-white dark:bg-[#0b0f19] border-slate-200 dark:border-slate-800 text-slate-400 hover:border-slate-600'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setStandardAmenityQty(item.label, isActive ? 0 : 1)}
+                          className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                        >
+                          <span className={isActive ? 'text-[#E61E4D]' : 'text-slate-400'}>
+                            {item.icon}
+                          </span>
+                          <span className="text-xs font-semibold truncate">{item.label}</span>
+                        </button>
+
+                        {isActive && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setStandardAmenityQty(item.label, qty - 1)}
+                              className="w-5 h-5 rounded-md bg-slate-900 text-white flex items-center justify-center hover:bg-slate-800 cursor-pointer"
+                              title="Diminuir quantidade"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="text-[11px] font-mono font-bold px-1">{qty}x</span>
+                            <button
+                              type="button"
+                              onClick={() => setStandardAmenityQty(item.label, Math.min(20, qty + 1))}
+                              className="w-5 h-5 rounded-md bg-slate-900 text-white flex items-center justify-center hover:bg-slate-800 cursor-pointer"
+                              title="Aumentar quantidade"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Adicionar Comodidade Personalizada */}
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {STANDARD_AMENITIES.slice(0, 8).map((ic) => (
+                      <button
+                        key={ic.id}
+                        type="button"
+                        onClick={() => setCustomAmenityIconKey(ic.id)}
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center border cursor-pointer transition-colors ${
+                          customAmenityIconKey === ic.id
+                            ? 'bg-[#E61E4D] border-[#E61E4D] text-white'
+                            : 'bg-white dark:bg-[#0b0f19] border-slate-200 dark:border-slate-700 text-slate-400'
+                        }`}
+                        title={ic.label}
+                      >
+                        {ic.icon}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={customAmenityName}
+                      onChange={(e) => setCustomAmenityName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomAmenity();
+                        }
+                      }}
+                      placeholder="Escreva uma comodidade personalizada..."
+                      className="flex-1 px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-xl text-xs dark:text-white outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={customAmenityQty}
+                      onChange={(e) => setCustomAmenityQty(Math.max(1, Number(e.target.value)))}
+                      className="w-16 px-2 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-mono text-center dark:text-white outline-none"
+                      title="Quantidade"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomAmenity}
+                      className="px-3.5 py-2 rounded-xl bg-[#E61E4D] hover:bg-[#D70466] text-white text-xs font-bold shrink-0 cursor-pointer"
+                    >
+                      Adicionar
+                    </button>
+                  </div>
+                </div>
+
+                {/* Lista Sincronizada Editável */}
                 <textarea
                   rows={3}
                   value={amenitiesText}
                   onChange={(e) => setAmenitiesText(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono focus:bg-white outline-none"
+                  placeholder="As comodidades selecionadas aparecem aqui (uma por linha)..."
+                  className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-mono dark:text-slate-200 outline-none"
                 />
               </div>
             </div>
@@ -1511,6 +1714,30 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                 </div>
               </div>
 
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Credenciais da Fechadura & Wi-Fi (Específicas ou Aleatórias)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pin = `${Math.floor(1000 + Math.random() * 9000)}#`;
+                    const baseSlug = (title || 'Hospedagem')
+                      .normalize('NFD')
+                      .replace(/[\u0300-\u036f]/g, '')
+                      .replace(/[^A-Za-z0-9]/g, '')
+                      .slice(0, 12) || 'Guest';
+                    setLockPassword(pin);
+                    setWifiNetwork(`${baseSlug}_5G`);
+                    setWifiPassword(`stay${Math.floor(1000 + Math.random() * 9000)}`);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Dices className="w-3.5 h-3.5 text-[#E61E4D]" />
+                  <span>Gerar Aleatório</span>
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-gray-700 mb-1">
@@ -1518,7 +1745,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   </label>
                   <input
                     type="text"
-                    placeholder="8924#"
+                    placeholder="Ex: 4829#"
                     value={lockPassword}
                     onChange={(e) => setLockPassword(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono font-bold text-gray-900"
@@ -1531,7 +1758,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   </label>
                   <input
                     type="text"
-                    placeholder="YuccaOasis_Guest"
+                    placeholder="Ex: Casa_Guest_5G"
                     value={wifiNetwork}
                     onChange={(e) => setWifiNetwork(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium"
@@ -1544,7 +1771,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   </label>
                   <input
                     type="text"
-                    placeholder="oasis2026"
+                    placeholder="Ex: stay2026"
                     value={wifiPassword}
                     onChange={(e) => setWifiPassword(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono font-semibold"
@@ -1557,7 +1784,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   </label>
                   <input
                     type="text"
-                    placeholder="7420 Pioneertown Rd"
+                    placeholder="Ex: Av. Atlântica, 1200"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"
