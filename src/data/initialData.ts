@@ -1,4 +1,4 @@
-import { HouseListing, LeadBooking, PaymentSettings, TelegramSettings } from '../types';
+import { HouseListing, LeadBooking, PaymentSettings, SiteSettings, TelegramSettings } from '../types';
 import { ASSETS } from '../utils/assets';
 
 export const INITIAL_HOUSES: HouseListing[] = [
@@ -316,9 +316,19 @@ export const INITIAL_HOUSES: HouseListing[] = [
 export const INITIAL_LEADS: LeadBooking[] = [];
 
 export const INITIAL_PAYMENT_SETTINGS: PaymentSettings = {
+  preferredPixGateway: 'both',
   uniaoPay: {
     enabled: true,
+    apiKey: 'up_live_4dfac754f54c28d4f692fa1f58752e66354a36346c589cac',
+    webhookUrl: '',
+    autoApproveOnWebhook: true,
+    lastStatus: 'connected',
+  },
+  elitePay: {
+    enabled: false,
     apiKey: '',
+    apiSecret: '',
+    endpointUrl: 'https://api.elitepaybr.com/api/v1/deposit',
     webhookUrl: '',
     autoApproveOnWebhook: true,
     lastStatus: 'pending',
@@ -353,6 +363,11 @@ export const INITIAL_PAYMENT_SETTINGS: PaymentSettings = {
       'Efetue a transferência via TED ou DOC e anexe o comprovante com data e horário legíveis.',
   },
   requireReceipt: true,
+};
+
+export const INITIAL_SITE_SETTINGS: SiteSettings = {
+  faviconUrl: '',
+  brandName: 'HostSmart',
 };
 
 export const INITIAL_TELEGRAM_SETTINGS: TelegramSettings = {

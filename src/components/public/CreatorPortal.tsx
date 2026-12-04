@@ -1,0 +1,806 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  Copy,
+  Edit,
+  ExternalLink,
+  Home,
+  Link2,
+  Lock,
+  LogOut,
+  Plus,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Activity,
+  RefreshCw,
+  User,
+  Calendar,
+  CreditCard,
+  KeyRound,
+  Send,
+  UserCheck,
+  ArrowRight,
+  Hourglass,
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { HouseListing } from '../../types';
+import { ASSETS } from '../../utils/assets';
+import { buildHouseLeadPath } from '../../utils/security';
+import { usePageShield } from '../../utils/pageShield';
+import { HouseEditorModal } from '../admin/HouseEditorModal';
+import { ConfirmModal } from '../ui/ConfirmModal';
+
+export const CreatorPortal: React.FC = () => {
+  const {
+    houses,
+    leads,
+    liveLeadSessions,
+    currentLeadAccount,
+    upsertLeadAccount,
+    logoutLeadAccount,
+    requestCreatorAccess,
+    setActiveView,
+    setSelectedHouseId,
+    updateHouseStatus,
+    deleteHouse,
+    syncNow,
+  } = useApp();
+  usePageShield(true);
+
+  // Simple identification label (optional, no registration form)
+  const [displayAlias, setDisplayAlias] = useState('');
+
+  // Creator workspace state
+  const [editingHouse, setEditingHouse] = useState<HouseListing | null | 'new'>(null);
+  const [creatorTab, setCreatorTab] = useState<'links' | 'tracking'>('links');
+  const [selectedTraceHouseId, setSelectedTraceHouseId] = useState<string>('all');
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<HouseListing | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2800);
+  };
+
+  const handleDirectPermissionRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    const randomCode = Math.floor(1000 + Math.random() * 9000);
+    const chosenName = displayAlias.trim() || `Novo Lead #${randomCode}`;
+    const acc = upsertLeadAccount({
+      fullName: chosenName,
+      cpf: '',
+      whatsapp: '',
+      email: `lead-${Date.now().toString(36)}@acesso.local`,
+    });
+    if ((acc.creatorStatus || 'none') === 'none') {
+      requestCreatorAccess(acc.id);
+    }
+    showToast('Pedido de permissão enviado ao Admin Supremo!');
+  };
+
+  const copyHouseLink = (house: HouseListing) => {
+    const url = `${window.location.origin}${buildHouseLeadPath(house)}`;
+    navigator.clipboard?.writeText(url);
+    setCopiedId(house.id);
+    showToast(`Link de "${house.title}" copiado!`);
+    setTimeout(() => setCopiedId(null), 2200);
+  };
+
+  const myHouses = currentLeadAccount
+    ? houses.filter((h) => h.createdByProfileId === currentLeadAccount.id)
+    : [];
+  const myHouseIds = new Set(myHouses.map((h) => h.id));
+  const myLeads = leads.filter((l) => myHouseIds.has(l.houseId));
+  const myLiveSessions = liveLeadSessions.filter((s) => myHouseIds.has(s.houseId));
+  const myRevenue = myLeads
+    .filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago')
+    .reduce((sum, l) => sum + l.pricing.total, 0);
+  const myViews = myHouses.reduce((sum, h) => sum + (h.metrics?.views || 0), 0);
+  const myClicks = myHouses.reduce((sum, h) => sum + (h.metrics?.bookingClicks || 0), 0);
+
+  const filteredLiveSessions =
+    selectedTraceHouseId === 'all'
+      ? myLiveSessions
+      : myLiveSessions.filter((s) => s.houseId === selectedTraceHouseId);
+  const filteredTraceLeads =
+    selectedTraceHouseId === 'all'
+      ? myLeads
+      : myLeads.filter((l) => l.houseId === selectedTraceHouseId);
+
+  const getStepLabel = (step: number) => {
+    if (step <= 1) return 'Etapa 1/4: Datas & Hóspedes';
+    if (step === 2) return 'Etapa 2/4: Cadastro & Dados';
+    if (step === 3) return 'Etapa 3/4: Pagamento';
+    return 'Etapa 4/4: Voucher & Confirmação';
+  };
+
+  const creatorStatus = currentLeadAccount?.creatorStatus || 'none';
+
+  return (
+    <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col">
+      {/* Top Bar */}
+      <header className="bg-[#0f172a]/90 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3 sticky top-0 z-30">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setActiveView('public_view')}
+            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Vitrine</span>
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-extrabold text-white truncate flex items-center gap-2">
+              <Shield className="w-4 h-4 text-[#E61E4D] shrink-0" />
+              <span>Portal do Criador de Hospedagens</span>
+            </h1>
+            <p className="text-[11px] text-slate-400 truncate">
+              Ambiente blindado & sincronizado ao vivo com o Admin Supremo
+            </p>
+          </div>
+        </div>
+
+        {currentLeadAccount && (
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              disabled={isSyncing}
+              onClick={async () => {
+                setIsSyncing(true);
+                await syncNow();
+                setIsSyncing(false);
+                showToast('Métricas e rastro de leads sincronizados!');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Sincronizar</span>
+            </button>
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200">
+              <span>{currentLeadAccount.fullName}</span>
+            </span>
+            <button
+              type="button"
+              onClick={logoutLeadAccount}
+              className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sair</span>
+            </button>
+          </div>
+        )}
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 sm:pb-8">
+        {!currentLeadAccount ? (
+          <div className="max-w-xl mx-auto bg-gradient-to-b from-[#131c2e] to-[#0f172a] border border-slate-800/90 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+            <div className="text-center space-y-3">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#E61E4D]/25 via-rose-500/15 to-indigo-500/20 text-[#E61E4D] flex items-center justify-center mx-auto border border-[#E61E4D]/30 shadow-lg shadow-pink-500/10">
+                <KeyRound className="w-7 h-7" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                  Solicitar Acesso ao Painel
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-md mx-auto">
+                  Ambiente protegido. Peça autorização ao Admin Supremo para gerar seus próprios links e acompanhar seus leads ao vivo.
+                </p>
+              </div>
+            </div>
+
+            {/* Structured 3-Step Approval Flow with Action-Matched Vector Icons */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800/90 space-y-2">
+                <div className="w-8 h-8 rounded-xl bg-[#E61E4D]/15 text-[#E61E4D] flex items-center justify-center">
+                  <Send className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#E61E4D]">
+                    Passo 1
+                  </div>
+                  <div className="text-xs font-bold text-white">Pedir Permissão</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">Envio imediato em 1 clique.</div>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800/90 space-y-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                  <UserCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">
+                    Passo 2
+                  </div>
+                  <div className="text-xs font-bold text-white">Aprovação Admin</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">O Admin Supremo libera seu perfil.</div>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800/90 space-y-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                  <Link2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                    Passo 3
+                  </div>
+                  <div className="text-xs font-bold text-white">Painel Liberado</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">Crie links e veja métricas reais.</div>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleDirectPermissionRequest} className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Como deseja ser identificado? (opcional)
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={displayAlias}
+                    onChange={(e) => setDisplayAlias(e.target.value.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ0-9\s'-]/g, ''))}
+                    placeholder="Ex: João Silva (ou deixe em branco)"
+                    className="w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs text-white placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-[#E61E4D] focus:border-transparent"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 active:scale-98 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-pink-500/20 transition-all cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+                <span>Pedir Permissão ao Admin Supremo</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
+        ) : creatorStatus !== 'approved' ? (
+          <div className="max-w-lg mx-auto bg-[#131c2e] border border-slate-800 rounded-3xl p-7 text-center space-y-4 shadow-2xl">
+            {creatorStatus === 'blocked' ? (
+              <>
+                <div className="w-14 h-14 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mx-auto">
+                  <ShieldAlert className="w-7 h-7" />
+                </div>
+                <h2 className="text-lg font-extrabold text-white">Acesso Bloqueado pelo Admin Supremo</h2>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Sua conta está bloqueada para criação de links de hospedagem no momento. Caso acredite que seja um engano, entre em contato com o administrador.
+                </p>
+              </>
+            ) : creatorStatus === 'pending' ? (
+              <>
+                <div className="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/25">
+                  <Hourglass className="w-7 h-7" />
+                </div>
+                <h2 className="text-lg font-extrabold text-white">Aguardando Decisão do Admin Supremo</h2>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Olá, <strong className="text-white">{currentLeadAccount.fullName}</strong>! Sua solicitação foi enviada ao Admin Supremo. Assim que ele aprovar seu perfil no painel admin, seu acesso para criar links e ver métricas será liberado automaticamente.
+                </p>
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={async () => {
+                    setIsSyncing(true);
+                    await syncNow();
+                    setIsSyncing(false);
+                    showToast('Status verificado junto ao Admin Supremo!');
+                  }}
+                  className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                  <span>{isSyncing ? 'Verificando...' : 'Verificar Decisão Agora'}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="w-14 h-14 rounded-2xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center mx-auto">
+                  <Shield className="w-7 h-7" />
+                </div>
+                <h2 className="text-lg font-extrabold text-white">Permissão Necessária</h2>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Para manter a plataforma blindada, apenas perfis autorizados pelo Admin Supremo podem criar links próprios de hospedagem.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    requestCreatorAccess(currentLeadAccount.id);
+                    showToast('Solicitação enviada ao Admin Supremo!');
+                  }}
+                  className="px-5 py-3 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Solicitar Permissão ao Admin Supremo</span>
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* Approved Creator Header */}
+            <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-bold">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Perfil Autorizado pelo Admin Supremo</span>
+                </div>
+                <h2 className="text-lg font-extrabold text-white">
+                  Meus Links de Hospedagem ({myHouses.length})
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Crie suas próprias páginas de hospedagem, configure o tipo de cobrança (integral ou taxa online) e compartilhe seus links assinados.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setEditingHouse('new')}
+                className="px-4 py-2.5 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Criar Novo Link de Hospedagem</span>
+              </button>
+            </div>
+
+            {/* Creator Live KPIs */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="p-4 bg-[#131c2e] border border-slate-800 rounded-2xl">
+                <div className="text-[11px] font-bold uppercase text-slate-400">Links Ativos</div>
+                <div className="text-2xl font-extrabold text-white mt-1">
+                  {myHouses.filter((h) => h.status !== 'draft').length}
+                </div>
+              </div>
+              <div className="p-4 bg-[#131c2e] border border-slate-800 rounded-2xl">
+                <div className="text-[11px] font-bold uppercase text-slate-400">Visualizações / Cliques</div>
+                <div className="text-2xl font-extrabold text-white mt-1">
+                  {myViews} <span className="text-xs font-semibold text-slate-400">/ {myClicks}</span>
+                </div>
+              </div>
+              <div className="p-4 bg-[#131c2e] border border-slate-800 rounded-2xl">
+                <div className="text-[11px] font-bold uppercase text-slate-400">Reservas Recebidas</div>
+                <div className="text-2xl font-extrabold text-indigo-400 mt-1">{myLeads.length}</div>
+              </div>
+              <div className="p-4 bg-[#131c2e] border border-slate-800 rounded-2xl">
+                <div className="text-[11px] font-bold uppercase text-slate-400">Faturamento Confirmado</div>
+                <div className="text-2xl font-extrabold text-emerald-400 mt-1 font-mono">
+                  R$ {myRevenue.toLocaleString('pt-BR')}
+                </div>
+              </div>
+            </div>
+
+            {/* Creator Sub-Navigation: My Links vs Live Lead Tracking */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCreatorTab('links')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  creatorTab === 'links'
+                    ? 'bg-[#E61E4D] text-white shadow-sm'
+                    : 'bg-[#131c2e] border border-slate-800 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Link2 className="w-4 h-4" />
+                <span>Meus Links & Métricas ({myHouses.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCreatorTab('tracking')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  creatorTab === 'tracking'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'bg-[#131c2e] border border-slate-800 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Activity className="w-4 h-4" />
+                <span>Rastro dos Leads Ao Vivo</span>
+                {(myLiveSessions.length > 0 || myLeads.length > 0) && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold">
+                    {myLiveSessions.length > 0 ? `${myLiveSessions.length} ao vivo` : myLeads.length}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {creatorTab === 'links' ? (
+              <>
+            {/* Creator Houses Grid */}
+            {myHouses.length === 0 ? (
+              <div className="p-12 bg-[#131c2e] border border-dashed border-slate-700 rounded-3xl text-center space-y-3">
+                <Home className="w-10 h-10 text-slate-500 mx-auto" />
+                <h3 className="text-sm font-bold text-white">Você ainda não criou nenhum link</h3>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  Clique em "Criar Novo Link de Hospedagem" acima para publicar seu primeiro imóvel com link exclusivo e checkout inteligente.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {myHouses.map((h) => {
+                  const hLeads = leads.filter((l) => l.houseId === h.id);
+                  return (
+                    <div
+                      key={h.id}
+                      className="p-4 bg-[#131c2e] border border-slate-800 rounded-2xl flex flex-col justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <img
+                          src={h.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                          alt={h.title}
+                          className="w-20 h-20 rounded-xl object-cover shrink-0"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-bold text-white truncate">{h.title}</h3>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                h.status === 'draft'
+                                  ? 'bg-amber-500/15 text-amber-400'
+                                  : 'bg-emerald-500/15 text-emerald-400'
+                              }`}
+                            >
+                              {h.status === 'draft' ? 'Pausado' : 'Ativo'}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-400 truncate">{h.subtitle}</div>
+                          <div className="text-[11px] font-mono text-indigo-400 truncate">
+                            /casa/{h.slug}
+                          </div>
+                          <div className="text-[11px] text-slate-400 flex flex-wrap gap-2 pt-0.5">
+                            <span>R$ {h.pricing.pricePerNight.toLocaleString('pt-BR')}/noite</span>
+                            <span>· {h.metrics?.views || 0} views</span>
+                            <span>· {h.metrics?.bookingClicks || 0} cliques</span>
+                            <span>· {hLeads.length} lead(s)</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-800">
+                        <button
+                          type="button"
+                          data-allow-copy="true"
+                          onClick={() => copyHouseLink(h)}
+                          className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {copiedId === h.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Link2 className="w-3.5 h-3.5 text-[#E61E4D]" />
+                          )}
+                          <span>{copiedId === h.id ? 'Copiado!' : 'Copiar Link'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedHouseId(h.id);
+                            setActiveView('public_view');
+                          }}
+                          className="px-3 py-1.5 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Visualizar</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => updateHouseStatus(h.id, h.status === 'draft' ? 'published' : 'draft')}
+                          className="px-3 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 rounded-xl text-xs font-bold cursor-pointer"
+                        >
+                          {h.status === 'draft' ? 'Ativar' : 'Pausar'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTraceHouseId(h.id);
+                            setCreatorTab('tracking');
+                          }}
+                          className="px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Activity className="w-3.5 h-3.5" />
+                          <span>Rastro ({hLeads.length})</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setEditingHouse(h)}
+                          className="px-3 py-1.5 bg-slate-700/60 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(h)}
+                          className="p-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 rounded-xl cursor-pointer ml-auto"
+                          title="Excluir Link"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+              </>
+            ) : (
+              <div className="space-y-5">
+                {/* Filter by Link */}
+                <div className="p-4 bg-[#131c2e] border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-emerald-400" />
+                      Rastro Completo & Etapas em Tempo Real
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Acompanhe cada visitante que abriu seu link, em qual etapa do funil ele está e o histórico de reservas.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTraceHouseId('all')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                        selectedTraceHouseId === 'all'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-900 border border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      Todos os Links
+                    </button>
+                    {myHouses.map((mh) => (
+                      <button
+                        key={mh.id}
+                        type="button"
+                        onClick={() => setSelectedTraceHouseId(mh.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold truncate max-w-[160px] cursor-pointer ${
+                          selectedTraceHouseId === mh.id
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-900 border border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {mh.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Active Visitors */}
+                <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                      Visitantes Preenchendo Agora ({filteredLiveSessions.length})
+                    </h4>
+                    <span className="text-[11px] text-slate-400">Atualizado ao vivo</span>
+                  </div>
+
+                  {filteredLiveSessions.length === 0 ? (
+                    <div className="p-5 rounded-xl border border-dashed border-slate-800 text-center text-xs text-slate-500">
+                      Nenhum visitante preenchendo o checkout neste momento. Assim que alguém abrir seu link e iniciar uma reserva, aparecerá aqui ao vivo.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {filteredLiveSessions.map((sess) => {
+                        const pct = Math.min(100, Math.max(25, (sess.step || 1) * 25));
+                        return (
+                          <div
+                            key={sess.sessionId}
+                            className="p-4 rounded-xl bg-slate-900/90 border border-emerald-500/30 space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <strong className="text-xs font-bold text-white truncate flex items-center gap-1.5">
+                                <User className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                <span>{sess.fullName || 'Visitante Anônimo'}</span>
+                              </strong>
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold shrink-0">
+                                {getStepLabel(sess.step)}
+                              </span>
+                            </div>
+
+                            <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-[#E61E4D] to-emerald-400 transition-all duration-300"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+
+                            <div className="text-[11px] text-slate-400 space-y-1">
+                              <div className="text-slate-300 font-semibold truncate">{sess.houseTitle}</div>
+                              <div className="flex flex-wrap gap-x-3 gap-y-1">
+                                {sess.whatsapp && <span className="font-mono">{sess.whatsapp}</span>}
+                                {sess.email && <span>{sess.email}</span>}
+                                {sess.city && (
+                                  <span>
+                                    {sess.city}
+                                    {sess.state ? `/${sess.state}` : ''}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-between pt-1 text-[11px]">
+                                <span className="flex items-center gap-1 text-slate-400">
+                                  <Calendar className="w-3 h-3" />
+                                  {sess.checkIn} → {sess.checkOut} ({sess.guests} hósp.)
+                                </span>
+                                <span className="font-mono font-bold text-emerald-400">
+                                  R$ {Number(sess.total || 0).toLocaleString('pt-BR')}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Registered Leads Trail */}
+                <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-3">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-indigo-400" />
+                    Histórico de Leads & Etapas Alcançadas ({filteredTraceLeads.length})
+                  </h4>
+
+                  {filteredTraceLeads.length === 0 ? (
+                    <div className="p-5 rounded-xl border border-dashed border-slate-800 text-center text-xs text-slate-500">
+                      Nenhum lead registrou reserva nos seus links ainda.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {filteredTraceLeads.map((lb) => {
+                        const stageIndex =
+                          lb.status === 'confirmada' || lb.status === 'concluida'
+                            ? 4
+                            : lb.status === 'em_analise'
+                            ? 3
+                            : lb.status === 'aguardando_pagamento'
+                            ? 2
+                            : 1;
+                        return (
+                          <div
+                            key={lb.id}
+                            className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <strong className="text-xs font-bold text-white">{lb.lead.fullName}</strong>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      lb.status === 'confirmada'
+                                        ? 'bg-emerald-500/15 text-emerald-400'
+                                        : lb.status === 'em_analise'
+                                        ? 'bg-sky-500/15 text-sky-400'
+                                        : lb.status === 'cancelada'
+                                        ? 'bg-rose-500/15 text-rose-400'
+                                        : 'bg-amber-500/15 text-amber-400'
+                                    }`}
+                                  >
+                                    {lb.status.replace('_', ' ').toUpperCase()}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-400 mt-0.5">
+                                  {lb.houseTitle} · {lb.dates.checkIn} → {lb.dates.checkOut} · {lb.lead.whatsapp}
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="text-sm font-extrabold font-mono text-emerald-400">
+                                  R$ {lb.pricing.total.toLocaleString('pt-BR')}
+                                </div>
+                                <div className="text-[10px] text-slate-400 uppercase">{lb.payment.method}</div>
+                              </div>
+                            </div>
+
+                            {/* 4-Step Funnel Trail */}
+                            <div className="grid grid-cols-4 gap-1.5 text-[10px] font-bold">
+                              {['1. Datas', '2. Cadastro', '3. Pagamento', '4. Confirmado'].map((stepName, idx) => {
+                                const reached = stageIndex >= idx + 1;
+                                return (
+                                  <div
+                                    key={stepName}
+                                    className={`py-1.5 px-2 rounded-lg text-center border ${
+                                      reached
+                                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                                        : 'bg-slate-950 border-slate-800 text-slate-600'
+                                    }`}
+                                  >
+                                    {stepName}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* House Editor Modal scoped to current approved creator */}
+      {editingHouse !== null && currentLeadAccount && (
+        <HouseEditorModal
+          isOpen={true}
+          house={editingHouse === 'new' ? null : editingHouse}
+          creatorProfile={{ id: currentLeadAccount.id, name: currentLeadAccount.fullName }}
+          onClose={() => setEditingHouse(null)}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmModal
+          isOpen={true}
+          title="Excluir seu link de hospedagem?"
+          description={`O anúncio "${deleteTarget.title}" será removido permanentemente.`}
+          confirmLabel="Excluir"
+          variant="danger"
+          onConfirm={() => {
+            deleteHouse(deleteTarget.id);
+            setDeleteTarget(null);
+            showToast('Link removido com sucesso.');
+          }}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+
+      {toast && (
+        <div className="fixed bottom-20 sm:bottom-5 right-5 z-50 px-4 py-2.5 bg-slate-900 border border-slate-700 text-white text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2">
+          <Copy className="w-3.5 h-3.5 text-emerald-400" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* Mobile Bottom Navigation Bar for Approved Creators */}
+      {currentLeadAccount && creatorStatus === 'approved' && (
+        <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0f172a]/95 backdrop-blur-md border-t border-slate-800 px-3 py-2 flex items-center justify-around">
+          <button
+            type="button"
+            onClick={() => setCreatorTab('links')}
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              creatorTab === 'links' ? 'text-[#E61E4D]' : 'text-slate-400'
+            }`}
+          >
+            <Link2 className="w-4 h-4" />
+            <span>Meus Links</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreatorTab('tracking')}
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold cursor-pointer relative ${
+              creatorTab === 'tracking' ? 'text-indigo-400' : 'text-slate-400'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            <span>Rastro</span>
+            {myLiveSessions.length > 0 && (
+              <span className="absolute top-0.5 right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingHouse('new')}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E61E4D] text-white text-xs font-bold shadow-md cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Novo Link</span>
+          </button>
+        </nav>
+      )}
+    </div>
+  );
+};

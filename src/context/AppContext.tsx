@@ -3,6 +3,7 @@ import {
   INITIAL_HOUSES,
   INITIAL_LEADS,
   INITIAL_PAYMENT_SETTINGS,
+  INITIAL_SITE_SETTINGS,
   INITIAL_TELEGRAM_SETTINGS,
 } from '../data/initialData';
 import {
@@ -13,6 +14,7 @@ import {
   sendTelegramNotification,
 } from '../services/telegramService';
 import {
+  CreatorPermissionStatus,
   HouseListing,
   HouseReview,
   LeadAccount,
@@ -20,6 +22,7 @@ import {
   LiveLeadSession,
   NotificationLog,
   PaymentSettings,
+  SiteSettings,
   TelegramSettings,
 } from '../types';
 import { normalizeAssetUrl } from '../utils/assets';
@@ -38,22 +41,23 @@ interface AppContextType {
   leads: LeadBooking[];
   paymentSettings: PaymentSettings;
   telegramSettings: TelegramSettings;
+  siteSettings: SiteSettings;
   notificationLogs: NotificationLog[];
   liveLeadSessions: LiveLeadSession[];
   leadAccounts: LeadAccount[];
   currentLeadAccount: LeadAccount | null;
   cloudSyncStatus: 'local' | 'cloud_memory' | 'cloud_kv' | 'syncing';
   selectedHouseId: string;
-  activeView: 'admin_dashboard' | 'public_view' | 'device_preview' | 'checkout' | 'reviews_view';
-  activeTab: 'overview' | 'houses' | 'leads' | 'payments' | 'telegram' | 'settings';
+  activeView: 'admin_dashboard' | 'public_view' | 'device_preview' | 'checkout' | 'reviews_view' | 'creator_portal';
+  activeTab: 'overview' | 'houses' | 'leads' | 'profiles' | 'payments' | 'telegram' | 'settings';
   deviceMode: 'iphone' | 'desktop';
   activeBookingId: string | null;
   lastSyncedAt: string;
 
   // Navigation
   setSelectedHouseId: (id: string) => void;
-  setActiveView: (view: 'admin_dashboard' | 'public_view' | 'device_preview' | 'checkout' | 'reviews_view') => void;
-  setActiveTab: (tab: 'overview' | 'houses' | 'leads' | 'payments' | 'telegram' | 'settings') => void;
+  setActiveView: (view: 'admin_dashboard' | 'public_view' | 'device_preview' | 'checkout' | 'reviews_view' | 'creator_portal') => void;
+  setActiveTab: (tab: 'overview' | 'houses' | 'leads' | 'profiles' | 'payments' | 'telegram' | 'settings') => void;
   setDeviceMode: (mode: 'iphone' | 'desktop') => void;
   setActiveBookingId: (id: string | null) => void;
 
@@ -100,6 +104,10 @@ interface AppContextType {
   }) => LeadAccount;
   recognizeLeadAccount: (query: { cpf?: string; email?: string; whatsapp?: string }) => LeadAccount | null;
   logoutLeadAccount: () => void;
+  requestCreatorAccess: (profileId: string) => void;
+  updateCreatorPermission: (profileId: string, status: CreatorPermissionStatus, notes?: string) => void;
+  renameLeadAccount: (profileId: string, newFullName: string) => void;
+  deleteLeadAccount: (profileId: string) => void;
 
   theme: 'dark' | 'light';
   toggleTheme: () => void;
@@ -110,10 +118,12 @@ interface AppContextType {
   // Settings
   updatePaymentSettings: (settings: PaymentSettings) => void;
   updateTelegramSettings: (settings: TelegramSettings) => void;
+  updateSiteSettings: (settings: SiteSettings) => void;
   testTelegramConnection: () => Promise<{ success: boolean; message: string }>;
   clearNotificationLogs: () => void;
   resetToInitialData: () => void;
   clearAllLeadsAndMetrics: () => void;
+  syncNow: () => Promise<{ ok: boolean; syncedAt: string; persistent: boolean }>;
   exportDatabase: () => string;
   importDatabase: (jsonString: string) => boolean;
 }
@@ -127,6 +137,7 @@ const STORAGE_KEYS = {
   LIVE_LEADS: 'hostsmart_live_leads_v1',
   LEAD_ACCOUNTS: 'hostsmart_lead_accounts_v1',
   LEAD_SESSION: 'hostsmart_lead_session_v1',
+  SITE: 'hostsmart_site_v1',
   THEME: 'hostsmart_theme_v1',
 } as const;
 
@@ -209,6 +220,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       uniaoPay: {
         ...INITIAL_PAYMENT_SETTINGS.uniaoPay,
         ...(parsed.uniaoPay || {}),
+        apiKey: parsed.uniaoPay?.apiKey || INITIAL_PAYMENT_SETTINGS.uniaoPay.apiKey,
+      },
+      elitePay: {
+        ...INITIAL_PAYMENT_SETTINGS.elitePay,
+        ...(parsed.elitePay || {}),
       },
       pix: {
         ...INITIAL_PAYMENT_SETTINGS.pix,
@@ -227,6 +243,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [telegramSettings, setTelegramSettings] = useState<TelegramSettings>(() =>
     readStorage<TelegramSettings>(STORAGE_KEYS.TELEGRAM, INITIAL_TELEGRAM_SETTINGS)
+  );
+
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() =>
+    readStorage<SiteSettings>(STORAGE_KEYS.SITE, INITIAL_SITE_SETTINGS)
   );
 
   const [notificationLogs, setNotificationLogs] = useState<NotificationLog[]>(() =>
@@ -266,8 +286,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return loaded[0]?.id || 'casa-yucca-oasis';
   });
 
-  const [activeView, setActiveView] = useState<'admin_dashboard' | 'public_view' | 'device_preview' | 'checkout' | 'reviews_view'>('admin_dashboard');
-  const [activeTab, setActiveTab] = useState<'overview' | 'houses' | 'leads' | 'payments' | 'telegram' | 'settings'>('overview');
+  const [activeView, setActiveView] = useState<'admin_dashboard' | 'public_view' | 'device_preview' | 'checkout' | 'reviews_view' | 'creator_portal'>('admin_dashboard');
+  const [activeTab, setActiveTab] = useState<'overview' | 'houses' | 'leads' | 'profiles' | 'payments' | 'telegram' | 'settings'>('overview');
   const [deviceMode, setDeviceMode] = useState<'iphone' | 'desktop'>('iphone');
   const [activeBookingId, setActiveBookingId] = useState<string | null>(null);
 
@@ -326,6 +346,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     broadcastChange(STORAGE_KEYS.PAYMENTS, paymentSettings);
   }, [paymentSettings, broadcastChange]);
 
+  // Dynamically apply Universal Site Favicon to <head>
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const defaultSvg =
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#E61E4D"/><path d="M32 14L14 30h6v18h10V36h4v12h10V30h6L32 14z" fill="#ffffff"/></svg>'
+      );
+    const href = siteSettings.faviconUrl?.trim() || defaultSvg;
+    let iconLink = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
+    if (!iconLink) {
+      iconLink = document.createElement('link');
+      iconLink.rel = 'icon';
+      document.head.appendChild(iconLink);
+    }
+    iconLink.href = href;
+
+    let appleLink = document.querySelector("link[rel='apple-touch-icon']") as HTMLLinkElement | null;
+    if (!appleLink) {
+      appleLink = document.createElement('link');
+      appleLink.rel = 'apple-touch-icon';
+      document.head.appendChild(appleLink);
+    }
+    appleLink.href = href;
+  }, [siteSettings.faviconUrl]);
+
+  useEffect(() => {
+    broadcastChange(STORAGE_KEYS.SITE, siteSettings);
+  }, [siteSettings, broadcastChange]);
+
   useEffect(() => {
     broadcastChange(STORAGE_KEYS.TELEGRAM, telegramSettings);
   }, [telegramSettings, broadcastChange]);
@@ -373,8 +423,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (Array.isArray(store.liveLeadSessions)) {
             setLiveLeadSessions(store.liveLeadSessions as LiveLeadSession[]);
           }
-          if (store.paymentSettings) setPaymentSettings(store.paymentSettings as PaymentSettings);
-          if (store.telegramSettings) setTelegramSettings(store.telegramSettings as TelegramSettings);
+          if (store.paymentSettings) {
+            const remotePay = store.paymentSettings as PaymentSettings;
+            setPaymentSettings((prev) => ({
+              ...prev,
+              ...remotePay,
+              uniaoPay: {
+                ...prev.uniaoPay,
+                ...(remotePay.uniaoPay || {}),
+                apiKey: remotePay.uniaoPay?.apiKey || prev.uniaoPay?.apiKey || '',
+              },
+              elitePay: {
+                ...prev.elitePay,
+                ...(remotePay.elitePay || {}),
+                apiKey: remotePay.elitePay?.apiKey || prev.elitePay?.apiKey || '',
+                apiSecret: remotePay.elitePay?.apiSecret || prev.elitePay?.apiSecret || '',
+              },
+            }));
+          }
+          if (store.telegramSettings) {
+            const remoteTg = store.telegramSettings as TelegramSettings;
+            setTelegramSettings((prev) => ({
+              ...prev,
+              ...remoteTg,
+              botToken: remoteTg.botToken || prev.botToken,
+            }));
+          }
+          if (store.siteSettings) {
+            setSiteSettings((prev) => ({ ...prev, ...(store.siteSettings as SiteSettings) }));
+          }
           if (Array.isArray(store.notificationLogs)) {
             setNotificationLogs(store.notificationLogs as NotificationLog[]);
           }
@@ -391,7 +468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     pullCloud();
-    const interval = setInterval(pullCloud, 15000);
+    const interval = setInterval(pullCloud, 8000);
     return () => {
       active = false;
       clearInterval(interval);
@@ -414,6 +491,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             liveLeadSessions,
             paymentSettings,
             telegramSettings,
+            siteSettings,
             notificationLogs,
           }),
         });
@@ -431,7 +509,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       if (cloudPushTimerRef.current) clearTimeout(cloudPushTimerRef.current);
     };
-  }, [houses, leads, leadAccounts, liveLeadSessions, paymentSettings, telegramSettings, notificationLogs]);
+  }, [houses, leads, leadAccounts, liveLeadSessions, paymentSettings, telegramSettings, siteSettings, notificationLogs]);
 
   // Listen for updates from other tabs via BroadcastChannel + window storage event
   useEffect(() => {
@@ -446,6 +524,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setPaymentSettings(payload as PaymentSettings);
         } else if (key === STORAGE_KEYS.TELEGRAM && payload && typeof payload === 'object') {
           setTelegramSettings(payload as TelegramSettings);
+        } else if (key === STORAGE_KEYS.SITE && payload && typeof payload === 'object') {
+          setSiteSettings(payload as SiteSettings);
         } else if (key === STORAGE_KEYS.LOGS && Array.isArray(payload)) {
           setNotificationLogs(payload as NotificationLog[]);
         } else if (key === STORAGE_KEYS.LIVE_LEADS && Array.isArray(payload)) {
@@ -514,6 +594,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       })
     );
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'metric', houseId, metric: 'views' }),
+      keepalive: true,
+    }).catch(() => {});
   }, []);
 
   const recordBookingClick = useCallback((houseId: string) => {
@@ -532,6 +618,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       })
     );
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'metric', houseId, metric: 'bookingClicks' }),
+      keepalive: true,
+    }).catch(() => {});
   }, []);
 
   const updateHouseStatus = (houseId: string, status: 'published' | 'draft') => {
@@ -849,6 +941,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTelegramSettings(settings);
   };
 
+  const updateSiteSettings = (settings: SiteSettings) => {
+    setSiteSettings({ ...settings, updatedAt: new Date().toISOString() });
+  };
+
   const testTelegramConnection = async () => {
     const testMsg = formatTestTelegramMessage();
     const res = await sendTelegramNotification(telegramSettings, testMsg);
@@ -1037,6 +1133,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
+  const requestCreatorAccess = useCallback((profileId: string) => {
+    const now = new Date().toISOString();
+    setLeadAccounts((prev) =>
+      prev.map((acc) => {
+        if (acc.id !== profileId) return acc;
+        if (acc.creatorStatus === 'approved' || acc.creatorStatus === 'blocked') return acc;
+        const updated: LeadAccount = {
+          ...acc,
+          creatorStatus: 'pending',
+          creatorRequestedAt: now,
+          updatedAt: now,
+        };
+        setCurrentLeadAccount((curr) => (curr?.id === profileId ? updated : curr));
+        return updated;
+      })
+    );
+  }, []);
+
+  const updateCreatorPermission = useCallback(
+    (profileId: string, status: CreatorPermissionStatus, notes?: string) => {
+      const now = new Date().toISOString();
+      setLeadAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id !== profileId) return acc;
+          const updated: LeadAccount = {
+            ...acc,
+            creatorStatus: status,
+            creatorApprovedAt: status === 'approved' ? now : acc.creatorApprovedAt,
+            creatorNotes: notes !== undefined ? notes : acc.creatorNotes,
+            updatedAt: now,
+          };
+          setCurrentLeadAccount((curr) => (curr?.id === profileId ? updated : curr));
+          return updated;
+        })
+      );
+    },
+    []
+  );
+
+  const renameLeadAccount = useCallback((profileId: string, newFullName: string) => {
+    const clean = newFullName.trim();
+    if (!clean) return;
+    const now = new Date().toISOString();
+    setLeadAccounts((prev) =>
+      prev.map((acc) => {
+        if (acc.id !== profileId) return acc;
+        const updated: LeadAccount = { ...acc, fullName: clean, updatedAt: now };
+        setCurrentLeadAccount((curr) => (curr?.id === profileId ? updated : curr));
+        return updated;
+      })
+    );
+    setHouses((prev) =>
+      prev.map((h) => (h.createdByProfileId === profileId ? { ...h, createdByName: clean, updatedAt: now } : h))
+    );
+  }, []);
+
+  const deleteLeadAccount = useCallback((profileId: string) => {
+    setLeadAccounts((prev) => prev.filter((a) => a.id !== profileId));
+    setCurrentLeadAccount((curr) => (curr?.id === profileId ? null : curr));
+  }, []);
+
   const resetToInitialData = () => {
     localStorage.clear();
     setHouses(syncHouseMetricsFromLeads(INITIAL_HOUSES, INITIAL_LEADS));
@@ -1082,12 +1239,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearAllLeadsAndMetrics = () => {
     setLeads([]);
+    setLiveLeadSessions([]);
     setHouses((prev) =>
       prev.map((h) => ({
         ...h,
         metrics: { views: 0, bookingClicks: 0, leadsCount: 0, revenue: 0 },
       }))
     );
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reset_metrics' }),
+    }).catch(() => {});
+  };
+
+  const syncNow = async (): Promise<{ ok: boolean; syncedAt: string; persistent: boolean }> => {
+    setCloudSyncStatus('syncing');
+    const now = new Date().toISOString();
+    setLastSyncedAt(now);
+    try {
+      broadcastChange(STORAGE_KEYS.HOUSES, houses);
+      broadcastChange(STORAGE_KEYS.LEADS, leads);
+      broadcastChange(STORAGE_KEYS.LEAD_ACCOUNTS, leadAccounts);
+      broadcastChange(STORAGE_KEYS.PAYMENTS, paymentSettings);
+      broadcastChange(STORAGE_KEYS.TELEGRAM, telegramSettings);
+
+      const res = await fetch('/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          houses,
+          leads,
+          leadAccounts,
+          liveLeadSessions,
+          paymentSettings,
+          telegramSettings,
+          siteSettings,
+          notificationLogs,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const isPersistent = Boolean(data.persistent);
+        setCloudSyncStatus(isPersistent ? 'cloud_kv' : 'cloud_memory');
+        return { ok: true, syncedAt: now, persistent: isPersistent };
+      }
+      setCloudSyncStatus('local');
+      return { ok: false, syncedAt: now, persistent: false };
+    } catch {
+      setCloudSyncStatus('local');
+      return { ok: false, syncedAt: now, persistent: false };
+    }
   };
 
   return (
@@ -1097,6 +1299,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         leads,
         paymentSettings,
         telegramSettings,
+        siteSettings,
         notificationLogs,
         liveLeadSessions,
         leadAccounts,
@@ -1130,6 +1333,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         upsertLeadAccount,
         recognizeLeadAccount,
         logoutLeadAccount,
+        requestCreatorAccess,
+        updateCreatorPermission,
+        renameLeadAccount,
+        deleteLeadAccount,
         theme,
         toggleTheme,
         recordHouseView,
@@ -1137,10 +1344,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateHouseStatus,
         updatePaymentSettings,
         updateTelegramSettings,
+        updateSiteSettings,
         testTelegramConnection,
         clearNotificationLogs,
         resetToInitialData,
         clearAllLeadsAndMetrics,
+        syncNow,
         exportDatabase,
         importDatabase,
       }}

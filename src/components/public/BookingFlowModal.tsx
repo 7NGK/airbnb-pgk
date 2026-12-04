@@ -32,6 +32,7 @@ import {
   formatCep,
   searchAddressSuggestions,
 } from '../../services/cepService';
+import { createElitePayPix, ElitePayPixResponse } from '../../services/elitePayService';
 import {
   validateFullName,
   validateCpf,
@@ -50,6 +51,7 @@ import { ASSETS } from '../../utils/assets';
 import { CustomSelect } from '../ui/CustomSelect';
 import {
   addDays,
+  calculateStayPricing,
   diffNights,
   findBookingConflict,
   findNextAvailableDates,
@@ -129,17 +131,49 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
   const streetSearchTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Step 3: Payment & União 7 Pay Integration
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('uniaopay');
+  // Step 3: Payment & Gateways Orchestrator (União 7 Pay / Elite Pay / PIX Manual / Cartão)
+  const gatewayPref = paymentSettings.preferredPixGateway || 'both';
+  const isUniaoEnabled =
+    Boolean(paymentSettings.uniaoPay?.enabled) && gatewayPref !== 'elitepay' && gatewayPref !== 'manual';
+  const isEliteEnabled =
+    Boolean(paymentSettings.elitePay?.enabled) && gatewayPref !== 'uniaopay' && gatewayPref !== 'manual';
+  const isManualPixEnabled = Boolean(paymentSettings.pix.enabled);
+  const isCardEnabled = Boolean(paymentSettings.creditCard.enabled);
+
+  const availableMethods: PaymentMethod[] = [
+    ...(isUniaoEnabled ? (['uniaopay'] as PaymentMethod[]) : []),
+    ...(isEliteEnabled ? (['elitepay'] as PaymentMethod[]) : []),
+    ...(isManualPixEnabled ? (['pix'] as PaymentMethod[]) : []),
+    ...(isCardEnabled ? (['cartao'] as PaymentMethod[]) : []),
+  ];
+
+  const defaultPaymentMethod: PaymentMethod =
+    gatewayPref === 'elitepay' && isEliteEnabled
+      ? 'elitepay'
+      : gatewayPref === 'uniaopay' && isUniaoEnabled
+      ? 'uniaopay'
+      : gatewayPref === 'manual' && isManualPixEnabled
+      ? 'pix'
+      : availableMethods[0] || 'pix';
+
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(defaultPaymentMethod);
   const [installments, setInstallments] = useState<number>(1);
   const [receiptImage, setReceiptImage] = useState<string | null>(initialBooking?.payment.receiptUrl || null);
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // União 7 Pay live state
+  // União 7 Pay & Elite Pay live state
   const [uniaoPayData, setUniaoPayData] = useState<UniaoPayPixResponse | null>(null);
   const [uniaoPayLoading, setUniaoPayLoading] = useState(false);
+  const [elitePayData, setElitePayData] = useState<ElitePayPixResponse | null>(null);
+  const [elitePayLoading, setElitePayLoading] = useState(false);
+
+  useEffect(() => {
+    if (availableMethods.length > 0 && !availableMethods.includes(paymentMethod)) {
+      setPaymentMethod(defaultPaymentMethod);
+    }
+  }, [gatewayPref, isUniaoEnabled, isEliteEnabled, isManualPixEnabled, isCardEnabled]);
 
   // Find active booking from state
   const currentBooking = leads.find((l) => l.id === bookingId) || initialBooking;
@@ -162,19 +196,24 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       ? `Estas datas conflitam com uma reserva existente (${dateConflict.dates.checkIn} a ${dateConflict.dates.checkOut}).`
       : null;
 
-  const subtotal = house.pricing.pricePerNight * nights;
-  const cleaningFee = house.pricing.cleaningFee;
-  const serviceFee = Math.round(subtotal * house.pricing.serviceFeeRate);
-  const grandTotal = subtotal + cleaningFee + serviceFee;
+  const pricingBreakdown = calculateStayPricing(house.pricing, nights);
+  const subtotal = pricingBreakdown.subtotal;
+  const cleaningFee = pricingBreakdown.cleaningFee;
+  const serviceFee = pricingBreakdown.serviceFee;
+  const grandTotal = pricingBreakdown.grandTotal;
+  const onlineChargeAmount = pricingBreakdown.amountDueNow;
+  const dueAtPropertyAmount = pricingBreakdown.amountDueAtProperty;
+  const isSplitPayment = pricingBreakdown.paymentMode === 'fee_online_rest_at_property';
 
-  // Reset PIX charge if total changes so the amount is always 100% synced
+  // Reset PIX charges if online charge changes so the amount is always 100% synced
   useEffect(() => {
     setUniaoPayData(null);
-  }, [grandTotal, bookingId]);
+    setElitePayData(null);
+  }, [onlineChargeAmount, bookingId]);
 
-  // Stream live lead form progress to Admin Dashboard in real time
+  // Stream live lead form progress to Admin Dashboard in real time (only for real leads, never inside iPhone preview)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isInsideFrame) return;
     upsertLiveLeadSession({
       sessionId: liveSessionIdRef.current,
       houseId: house.id,
@@ -189,7 +228,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       checkIn,
       checkOut,
       guests: guestsCount,
-      total: grandTotal,
+      total: onlineChargeAmount,
       paymentMethod,
       updatedAt: new Date().toISOString(),
     });
@@ -207,24 +246,27 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     checkIn,
     checkOut,
     guestsCount,
-    grandTotal,
+    onlineChargeAmount,
     paymentMethod,
     upsertLiveLeadSession,
   ]);
 
-  // Clean up live session when modal closes after completion
+  // Clean up live session when modal closes after completion or if abandoned empty on Step 1
   useEffect(() => {
-    if (!isOpen && currentStep === 4) {
+    if (!isOpen && (currentStep === 4 || (!fullName.trim() && !whatsapp.trim() && !email.trim()))) {
       removeLiveLeadSession(liveSessionIdRef.current);
     }
-  }, [isOpen, currentStep, removeLiveLeadSession]);
+  }, [isOpen, currentStep, fullName, whatsapp, email, removeLiveLeadSession]);
 
-  // When step 3 opens, generate União 7 Pay PIX automatically
+  // When step 3 opens, generate PIX charge automatically for the selected gateway
   useEffect(() => {
     if (currentStep === 3 && paymentMethod === 'uniaopay' && !uniaoPayData && !uniaoPayLoading) {
       generateUniaoPayCharge();
     }
-  }, [currentStep, paymentMethod, uniaoPayData, uniaoPayLoading]);
+    if (currentStep === 3 && paymentMethod === 'elitepay' && !elitePayData && !elitePayLoading) {
+      generateElitePayCharge();
+    }
+  }, [currentStep, paymentMethod, uniaoPayData, uniaoPayLoading, elitePayData, elitePayLoading]);
 
   const generateUniaoPayCharge = async () => {
     setUniaoPayLoading(true);
@@ -232,8 +274,8 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       const generatedId = bookingId || `RES-${Math.floor(1000 + Math.random() * 9000)}`;
       const res = await createUniaoPayPix({
         apiKey: paymentSettings.uniaoPay?.apiKey || '',
-        amount: grandTotal,
-        description: `Reserva #${generatedId} - ${house.title}`,
+        amount: onlineChargeAmount,
+        description: `Reserva #${generatedId} - ${house.title}${isSplitPayment ? ' (Taxa Online)' : ''}`,
         external_id: generatedId,
         webhook_url: paymentSettings.uniaoPay?.webhookUrl,
       });
@@ -242,6 +284,29 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       console.error('Failed to generate União 7 Pay charge:', err);
     } finally {
       setUniaoPayLoading(false);
+    }
+  };
+
+  const generateElitePayCharge = async () => {
+    setElitePayLoading(true);
+    try {
+      const generatedId = bookingId || `RES-${Math.floor(1000 + Math.random() * 9000)}`;
+      const res = await createElitePayPix({
+        apiKey: paymentSettings.elitePay?.apiKey || '',
+        apiSecret: paymentSettings.elitePay?.apiSecret,
+        endpointUrl: paymentSettings.elitePay?.endpointUrl,
+        amount: onlineChargeAmount,
+        description: `Reserva #${generatedId} - ${house.title}${isSplitPayment ? ' (Taxa Online)' : ''}`,
+        external_id: generatedId,
+        webhook_url: paymentSettings.elitePay?.webhookUrl,
+        customerName: fullName.trim() || undefined,
+        customerDocument: cpf.trim() || undefined,
+      });
+      setElitePayData(res);
+    } catch (err) {
+      console.error('Failed to generate Elite Pay charge:', err);
+    } finally {
+      setElitePayLoading(false);
     }
   };
 
@@ -512,6 +577,9 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
               serviceFee,
               discount: 0,
               total: grandTotal,
+              paymentMode: pricingBreakdown.paymentMode,
+              amountDueNow: onlineChargeAmount,
+              amountDueAtProperty: dueAtPropertyAmount,
             },
             payment: {
               method: paymentMethod,
@@ -551,6 +619,9 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
               serviceFee,
               discount: 0,
               total: grandTotal,
+              paymentMode: pricingBreakdown.paymentMode,
+              amountDueNow: onlineChargeAmount,
+              amountDueAtProperty: dueAtPropertyAmount,
             },
             payment: {
               ...(currentBooking?.payment || {}),
@@ -591,9 +662,12 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             method: paymentMethod,
             receiptUrl: receiptImage || undefined,
             receiptUploadedAt: new Date().toISOString(),
-            uniaoPayTransactionId: uniaoPayData?.transaction_id,
-            uniaoPayPixCode: uniaoPayData?.pix_code,
-            uniaoPayQrBase64: uniaoPayData?.qr_base64,
+            uniaoPayTransactionId:
+              paymentMethod === 'elitepay' ? elitePayData?.transaction_id : uniaoPayData?.transaction_id,
+            uniaoPayPixCode:
+              paymentMethod === 'elitepay' ? elitePayData?.pix_code : uniaoPayData?.pix_code,
+            uniaoPayQrBase64:
+              paymentMethod === 'elitepay' ? elitePayData?.qr_base64 : uniaoPayData?.qr_base64,
           },
         },
         { triggerTelegram: true }
@@ -753,9 +827,23 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
               <span>R$ {serviceFee.toLocaleString('pt-BR')}</span>
             </div>
             <div className="pt-2 border-t border-slate-200 flex justify-between text-sm sm:text-base font-bold text-gray-900">
-              <span>Total final</span>
-              <span className="text-[#E61E4D]">R$ {grandTotal.toLocaleString('pt-BR')}</span>
+              <span>Total da estadia</span>
+              <span className={isSplitPayment ? 'text-gray-900' : 'text-[#E61E4D]'}>
+                R$ {grandTotal.toLocaleString('pt-BR')}
+              </span>
             </div>
+            {isSplitPayment && (
+              <div className="pt-2 mt-1 border-t border-dashed border-slate-300 space-y-1.5">
+                <div className="flex justify-between text-xs sm:text-sm font-bold text-[#E61E4D]">
+                  <span>Pago agora pela página (Taxa):</span>
+                  <span>R$ {onlineChargeAmount.toLocaleString('pt-BR')}</span>
+                </div>
+                <div className="flex justify-between text-xs text-emerald-700 font-semibold">
+                  <span>Pago somente no check-in (no local):</span>
+                  <span>R$ {dueAtPropertyAmount.toLocaleString('pt-BR')}</span>
+                </div>
+              </div>
+            )}
           </div>
 
           <button
@@ -1173,45 +1261,66 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
               Escolha a Forma de Pagamento
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('uniaopay')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                  paymentMethod === 'uniaopay'
-                    ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
-                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                }`}
-              >
-                <Zap className="w-5 h-5 text-[#E61E4D]" />
-                <span className="text-xs">União 7 Pay (PIX)</span>
-              </button>
+            <div className={`grid gap-2 ${availableMethods.length <= 2 ? 'grid-cols-2' : availableMethods.length === 3 ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
+              {isUniaoEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('uniaopay')}
+                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
+                    paymentMethod === 'uniaopay'
+                      ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <Zap className="w-5 h-5 text-[#E61E4D]" />
+                  <span className="text-xs">União 7 Pay (PIX)</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('pix')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                  paymentMethod === 'pix'
-                    ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
-                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                }`}
-              >
-                <QrCode className="w-5 h-5" />
-                <span className="text-xs">PIX Manual</span>
-              </button>
+              {isEliteEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('elitepay')}
+                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
+                    paymentMethod === 'elitepay'
+                      ? 'border-indigo-500 bg-indigo-50/60 text-indigo-700 font-bold shadow-xs'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <Zap className="w-5 h-5 text-indigo-500" />
+                  <span className="text-xs">Elite Pay (PIX)</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('cartao')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                  paymentMethod === 'cartao'
-                    ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
-                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                }`}
-              >
-                <CreditCard className="w-5 h-5" />
-                <span className="text-xs">Cartão</span>
-              </button>
+              {isManualPixEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('pix')}
+                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
+                    paymentMethod === 'pix'
+                      ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <QrCode className="w-5 h-5" />
+                  <span className="text-xs">PIX Manual</span>
+                </button>
+              )}
+
+              {isCardEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('cartao')}
+                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
+                    paymentMethod === 'cartao'
+                      ? 'border-[#E61E4D] bg-pink-50/50 text-[#E61E4D] font-bold shadow-xs'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <CreditCard className="w-5 h-5" />
+                  <span className="text-xs">Cartão</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1224,7 +1333,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                   União 7 Pay Gateway Oficial
                 </span>
                 <span className="text-xs font-bold text-[#E61E4D] font-mono">
-                  R$ {grandTotal.toLocaleString('pt-BR')}
+                  R$ {onlineChargeAmount.toLocaleString('pt-BR')}
                 </span>
               </div>
 
@@ -1301,6 +1410,81 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             </div>
           )}
 
+          {/* ELITE PAY SECTION */}
+          {paymentMethod === 'elitepay' && (
+            <div className="p-4 bg-gradient-to-b from-indigo-50/50 to-slate-50 border border-indigo-200 rounded-2xl space-y-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                  <Zap className="w-4 h-4 text-indigo-600" />
+                  Elite Pay Gateway PIX
+                </span>
+                <span className="text-xs font-bold text-indigo-600 font-mono">
+                  R$ {onlineChargeAmount.toLocaleString('pt-BR')}
+                </span>
+              </div>
+
+              {elitePayLoading ? (
+                <div className="py-8 flex flex-col items-center justify-center space-y-2">
+                  <div className="w-7 h-7 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+                  <span className="text-xs font-medium text-gray-600">
+                    Gerando QR Code PIX na Elite Pay...
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between text-[11px] text-gray-500 bg-white p-2 rounded-lg border border-gray-200">
+                    <span>ID da Transação:</span>
+                    <strong className="font-mono text-gray-800">
+                      {elitePayData?.transaction_id || `ep_tx_${bookingId || '1020'}`}
+                    </strong>
+                  </div>
+
+                  <div className="flex flex-col items-center justify-center p-3 bg-white rounded-xl border border-gray-200">
+                    {elitePayData?.qr_base64 ? (
+                      <img
+                        src={elitePayData.qr_base64}
+                        alt="QR Code Elite Pay"
+                        className="w-44 h-44 object-contain rounded"
+                      />
+                    ) : (
+                      <div className="w-44 h-44 border-2 border-dashed border-indigo-400/50 rounded-xl flex flex-col items-center justify-center p-3 text-center bg-indigo-50/30">
+                        <QrCode className="w-16 h-16 text-indigo-600 mb-1" />
+                        <span className="text-[11px] font-bold text-gray-900">QR Code Elite Pay</span>
+                        <span className="text-[10px] text-gray-500">Escaneie pelo app do banco</span>
+                      </div>
+                    )}
+
+                    <span className="text-[11px] text-gray-400 mt-2">
+                      Tempo de expiração: 30 minutos
+                    </span>
+                  </div>
+
+                  <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                    <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
+                      PIX Copia e Cola Elite Pay:
+                    </div>
+                    <div className="font-mono text-[11px] text-gray-800 break-all p-2 bg-gray-50 rounded-lg max-h-16 overflow-y-auto">
+                      {elitePayData?.pix_code || 'Gerando código EMV PIX Elite Pay...'}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => copyPixCode(elitePayData?.pix_code || '')}
+                      className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedCode ? 'Código PIX Copiado!' : 'Copiar Código PIX'}</span>
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] text-gray-600 leading-relaxed text-center">
+                    Após realizar a transferência via Elite Pay, o sistema confirma o pagamento via webhook e libera o seu voucher automaticamente.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Standard PIX Section */}
           {paymentMethod === 'pix' && (
             <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl space-y-3">
@@ -1310,7 +1494,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                   Chave PIX Manual
                 </span>
                 <span className="text-xs font-bold text-[#E61E4D]">
-                  Total: R$ {grandTotal.toLocaleString('pt-BR')}
+                  Total agora: R$ {onlineChargeAmount.toLocaleString('pt-BR')}
                 </span>
               </div>
 
@@ -1354,7 +1538,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                 onChange={(val) => setInstallments(Number(val))}
                 options={Array.from({ length: paymentSettings.creditCard.maxInstallments }).map((_, idx) => {
                   const num = idx + 1;
-                  const parcelValue = grandTotal / num;
+                  const parcelValue = onlineChargeAmount / num;
                   const isFree = num <= paymentSettings.creditCard.interestFreeInstallments;
                   return {
                     value: String(num),
@@ -1438,8 +1622,9 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-start gap-3">
               <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
               <div>
-                <h3 className="text-sm font-bold text-emerald-950">
-                  Reserva Confirmada com Sucesso! 🎉
+                <h3 className="text-sm font-bold text-emerald-950 flex items-center gap-1.5">
+                  <span>Reserva Confirmada com Sucesso!</span>
+                  <Sparkles className="w-4 h-4 text-emerald-600" />
                 </h3>
                 <p className="text-xs text-emerald-800 mt-0.5">
                   Seu pagamento foi aprovado pelo anfitrião. As orientações de chegada serão enviadas diretamente pelo anfitrião no seu WhatsApp.
@@ -1525,10 +1710,17 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="text-gray-400 text-[10px] uppercase block font-semibold">Total da Reserva</span>
+                  <span className="text-gray-400 text-[10px] uppercase block font-semibold">
+                    {isSplitPayment ? 'Taxa Paga pela Página' : 'Total da Reserva'}
+                  </span>
                   <strong className="text-sm font-extrabold text-[#E61E4D] font-mono">
-                    R$ {(currentBooking?.pricing.total || grandTotal).toLocaleString('pt-BR')}
+                    R$ {(currentBooking?.pricing.amountDueNow ?? onlineChargeAmount).toLocaleString('pt-BR')}
                   </strong>
+                  {isSplitPayment && (
+                    <span className="block text-[10px] text-emerald-700 font-semibold mt-0.5">
+                      Restante no check-in: R$ {(currentBooking?.pricing.amountDueAtProperty ?? dueAtPropertyAmount).toLocaleString('pt-BR')}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -1565,7 +1757,8 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   const containerContent = (
     <>
       {/* Top Header */}
-      <div className="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
+      <div className="border-b border-gray-100 bg-white shrink-0">
+        <div className={`px-4 sm:px-6 py-3 sm:py-3.5 flex items-center justify-between ${isInsideFrame ? '' : 'max-w-2xl mx-auto w-full'}`}>
         <div className="flex items-center gap-2 sm:gap-3">
           {currentStep > 1 && currentStep < 4 ? (
             <button
@@ -1604,6 +1797,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             <X className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
         </div>
+        </div>
       </div>
 
       {/* =========================================================================
@@ -1617,16 +1811,20 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       </div>
 
       {/* Sub-header step indicator banner */}
-      <div className="px-4 py-1.5 bg-slate-50 border-b border-gray-100 flex items-center justify-between text-[11px] text-gray-500 font-medium shrink-0">
-        <span>Progresso da Reserva:</span>
-        <strong className="text-[#E61E4D] font-bold">
-          {progressPercent}% concluído
-        </strong>
+      <div className="bg-slate-50 border-b border-gray-100 shrink-0">
+        <div className={`px-4 sm:px-6 py-1.5 flex items-center justify-between text-[11px] text-gray-500 font-medium ${isInsideFrame ? '' : 'max-w-2xl mx-auto w-full'}`}>
+          <span>Progresso da Reserva:</span>
+          <strong className="text-[#E61E4D] font-bold">
+            {progressPercent}% concluído
+          </strong>
+        </div>
       </div>
 
       {/* Scrollable Content Body */}
-      <div className="p-4 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
-        {renderStepContent()}
+      <div className="flex-1 overflow-y-auto">
+        <div className={`p-4 sm:p-6 space-y-4 sm:space-y-5 ${isInsideFrame ? '' : 'max-w-2xl mx-auto w-full pb-10'}`}>
+          {renderStepContent()}
+        </div>
       </div>
     </>
   );
@@ -1640,10 +1838,8 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 sm:p-4 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full h-full sm:h-auto sm:max-h-[96vh] sm:max-w-md bg-white sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-gray-100">
-        {containerContent}
-      </div>
+    <div className="fixed inset-0 z-50 bg-white flex flex-col w-full h-[100dvh] overflow-hidden pb-[env(safe-area-inset-bottom)] animate-in fade-in duration-150">
+      {containerContent}
     </div>
   );
 };

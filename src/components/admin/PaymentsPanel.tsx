@@ -22,7 +22,8 @@ import {
 import { useApp } from '../../context/AppContext';
 import { PaymentMethod, PaymentSettings } from '../../types';
 import { createUniaoPayPix } from '../../services/uniaoPayService';
-import { findNextAvailableDates } from '../../utils/bookingIntelligence';
+import { createElitePayPix, DEFAULT_ELITE_PAY_ENDPOINT, getElitePayBalance } from '../../services/elitePayService';
+import { calculateStayPricing, findNextAvailableDates } from '../../utils/bookingIntelligence';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { CustomSelect } from '../ui/CustomSelect';
 
@@ -38,6 +39,9 @@ export const PaymentsPanel: React.FC = () => {
   const [testingUniaoPay, setTestingUniaoPay] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [testingElitePay, setTestingElitePay] = useState(false);
+  const [eliteTestResult, setEliteTestResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
+  const [copiedEliteWebhook, setCopiedEliteWebhook] = useState(false);
 
   // Interactive 100% Real Final-Step Preview State
   const [previewStep, setPreviewStep] = useState<3 | 4>(3);
@@ -50,10 +54,10 @@ export const PaymentsPanel: React.FC = () => {
   const previewDates = activeHouse
     ? findNextAvailableDates(activeHouse.id, leads, previewNights)
     : { checkIn: '2026-12-05', checkOut: '2026-12-08' };
-  const previewSubtotal = (activeHouse?.pricing.pricePerNight || 1200) * previewNights;
-  const previewCleaning = activeHouse?.pricing.cleaningFee || 280;
-  const previewService = Math.round(previewSubtotal * (activeHouse?.pricing.serviceFeeRate || 0.05));
-  const previewTotal = previewSubtotal + previewCleaning + previewService;
+  const previewPricing = activeHouse
+    ? calculateStayPricing(activeHouse.pricing, previewNights)
+    : { amountDueNow: 4060, grandTotal: 4060, amountDueAtProperty: 0, paymentMode: 'full_online' as const };
+  const previewTotal = previewPricing.amountDueNow;
 
   const handleQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -104,6 +108,60 @@ export const PaymentsPanel: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Form Settings (2 cols on lg) */}
         <div className="lg:col-span-2 space-y-6">
+          {/* FLEXIBLE GATEWAY ORCHESTRATOR */}
+          <div className="p-5 bg-white dark:bg-[#131c2e] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[#E61E4D]" />
+                  Orquestrador Flexível de Gateways
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Escolha de forma inteligente quais gateways ficam disponíveis e qual tem prioridade no checkout do lead.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                { id: 'both' as const, label: 'União 7 + Elite Pay', desc: 'Ambos no checkout' },
+                { id: 'uniaopay' as const, label: 'Priorizar União 7 Pay', desc: 'Gateway principal' },
+                { id: 'elitepay' as const, label: 'Priorizar Elite Pay', desc: 'Gateway principal' },
+                { id: 'manual' as const, label: 'Apenas PIX Manual', desc: 'Chave direta' },
+              ].map((opt) => {
+                const active = (settings.preferredPixGateway || 'both') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        preferredPixGateway: opt.id,
+                        uniaoPay: {
+                          ...prev.uniaoPay,
+                          enabled: opt.id === 'both' || opt.id === 'uniaopay' ? true : opt.id === 'manual' ? false : prev.uniaoPay.enabled,
+                        },
+                        elitePay: {
+                          ...prev.elitePay,
+                          enabled: opt.id === 'both' || opt.id === 'elitepay' ? true : opt.id === 'manual' ? false : prev.elitePay.enabled,
+                        },
+                      }))
+                    }
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#E61E4D] bg-pink-500/10 text-slate-900 dark:text-white ring-1 ring-[#E61E4D]/30'
+                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-bold leading-tight">{opt.label}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* UNIÃO 7 PAY SECTION (GATEWAY OFICIAL) */}
           <div className="p-5 bg-gradient-to-br from-white via-pink-50/30 to-slate-50 dark:from-[#131c2e] dark:via-[#1c1528] dark:to-[#131c2e] rounded-2xl border-2 border-pink-200/80 dark:border-[#E61E4D]/35 shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-pink-100 dark:border-slate-800">
@@ -279,6 +337,226 @@ export const PaymentsPanel: React.FC = () => {
                       Pix: {testResult.data.pix_code.slice(0, 40)}...
                     </span>
                   )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* ELITE PAY SECTION (GATEWAY PIX INTELIGENTE) */}
+          <div className="p-5 bg-gradient-to-br from-white via-indigo-50/30 to-slate-50 dark:from-[#131c2e] dark:via-[#171b30] dark:to-[#131c2e] rounded-2xl border-2 border-indigo-200/80 dark:border-indigo-500/35 shadow-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-indigo-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Elite Pay (Gateway PIX)</h3>
+                    <span className="text-[10px] font-bold uppercase bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-full">
+                      API Flexível
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Cobranças PIX instantâneas via Elite Pay com proxy anti-CORS e Webhook
+                  </span>
+                </div>
+              </div>
+
+              <CustomCheckbox
+                checked={settings.elitePay?.enabled ?? false}
+                onChange={(checked) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    elitePay: { ...(prev.elitePay || {}), enabled: checked } as any,
+                  }))
+                }
+                label={<span className="text-xs font-bold text-slate-700 dark:text-slate-200">Ativo</span>}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
+                  <Key className="w-3.5 h-3.5 text-indigo-500" />
+                  x-client-id (Client ID) *
+                </label>
+                <input
+                  type="text"
+                  placeholder="Insira seu x-client-id da Elite PAYbr..."
+                  value={settings.elitePay?.apiKey || ''}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      elitePay: { ...(prev.elitePay || {}), apiKey: e.target.value } as any,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+                  x-client-secret (Client Secret) *
+                </label>
+                <input
+                  type="password"
+                  placeholder="Insira seu x-client-secret da Elite PAYbr..."
+                  value={settings.elitePay?.apiSecret || ''}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      elitePay: { ...(prev.elitePay || {}), apiSecret: e.target.value } as any,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+                  Endpoint API Elite Pay
+                </label>
+                <input
+                  type="text"
+                  placeholder={DEFAULT_ELITE_PAY_ENDPOINT}
+                  value={settings.elitePay?.endpointUrl || ''}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      elitePay: { ...(prev.elitePay || {}), endpointUrl: e.target.value } as any,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                    Webhook URL
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = settings.elitePay?.webhookUrl || `${window.location.origin}/api/webhooks/elitepay`;
+                      navigator.clipboard?.writeText(url);
+                      setCopiedEliteWebhook(true);
+                      setTimeout(() => setCopiedEliteWebhook(false), 2000);
+                    }}
+                    className="text-[11px] text-indigo-500 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>{copiedEliteWebhook ? 'Copiada!' : 'Copiar URL'}</span>
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  placeholder={`${window.location.origin}/api/webhooks/elitepay`}
+                  value={settings.elitePay?.webhookUrl || ''}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      elitePay: { ...(prev.elitePay || {}), webhookUrl: e.target.value } as any,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-indigo-100 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={testingElitePay}
+                  onClick={async () => {
+                    setTestingElitePay(true);
+                    setEliteTestResult(null);
+                    try {
+                      const res = await createElitePayPix({
+                        apiKey: settings.elitePay?.apiKey || '',
+                        apiSecret: settings.elitePay?.apiSecret,
+                        endpointUrl: settings.elitePay?.endpointUrl,
+                        amount: 1.0,
+                        description: 'Teste de Conexão Elite PAYbr',
+                        external_id: `ep_test_${Date.now()}`,
+                        webhook_url: settings.elitePay?.webhookUrl,
+                      });
+                      setEliteTestResult({
+                        success: res.success,
+                        message: res.isSimulated
+                          ? `Simulação local gerada (${res.transaction_id}). Informe x-client-id e x-client-secret para produção.`
+                          : `PIX Elite PAYbr gerado! Transação: ${res.transaction_id}`,
+                        data: res,
+                      });
+                    } catch (err: any) {
+                      setEliteTestResult({
+                        success: false,
+                        message: err?.message || 'Erro ao testar Elite PAYbr.',
+                      });
+                    } finally {
+                      setTestingElitePay(false);
+                    }
+                  }}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <Zap className={`w-3.5 h-3.5 ${testingElitePay ? 'animate-spin' : ''}`} />
+                  <span>{testingElitePay ? 'Conectando...' : 'Testar Depósito PIX (R$ 1,00)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={testingElitePay}
+                  onClick={async () => {
+                    setTestingElitePay(true);
+                    setEliteTestResult(null);
+                    const bal = await getElitePayBalance(
+                      settings.elitePay?.apiKey || '',
+                      settings.elitePay?.apiSecret || ''
+                    );
+                    setEliteTestResult({
+                      success: bal.success,
+                      message: bal.success
+                        ? `Saldo Elite PAYbr ao vivo: R$ ${(bal.balance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                        : bal.error || 'Não foi possível consultar o saldo.',
+                    });
+                    setTestingElitePay(false);
+                  }}
+                  className="px-3.5 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <span>Consultar Saldo</span>
+                </button>
+              </div>
+
+              <CustomCheckbox
+                checked={settings.elitePay?.autoApproveOnWebhook ?? true}
+                onChange={(checked) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    elitePay: { ...(prev.elitePay || {}), autoApproveOnWebhook: checked } as any,
+                  }))
+                }
+                label={
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Aprovar reserva automaticamente ao receber webhook
+                  </span>
+                }
+              />
+            </div>
+
+            {eliteTestResult && (
+              <div
+                className={`p-3 rounded-xl text-xs flex items-start gap-2 border ${
+                  eliteTestResult.success
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-red-50 text-red-800 border-red-200'
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block font-bold">{eliteTestResult.message}</strong>
                 </div>
               </div>
             )}
@@ -620,8 +898,8 @@ export const PaymentsPanel: React.FC = () => {
             {/* Step 3 Preview */}
             {previewStep === 3 ? (
               <div className="p-4 space-y-3.5">
-                {/* 3-Method Selector */}
-                <div className="grid grid-cols-3 gap-1.5">
+                {/* 4-Method Selector */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPreviewMethod('uniaopay')}
@@ -633,6 +911,19 @@ export const PaymentsPanel: React.FC = () => {
                   >
                     <Zap className="w-4 h-4 text-[#E61E4D]" />
                     <span className="text-[10px] leading-tight">União 7 Pay</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMethod('elitepay')}
+                    className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center transition-all cursor-pointer ${
+                      previewMethod === 'elitepay'
+                        ? 'border-indigo-500 bg-indigo-50/70 text-indigo-700 font-bold'
+                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                    } ${!settings.elitePay?.enabled ? 'opacity-40' : ''}`}
+                  >
+                    <Zap className="w-4 h-4 text-indigo-500" />
+                    <span className="text-[10px] leading-tight">Elite Pay</span>
                   </button>
 
                   <button
@@ -714,6 +1005,61 @@ export const PaymentsPanel: React.FC = () => {
                     >
                       {previewCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{previewCopied ? 'Copiado!' : 'Copiar Código PIX'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {previewMethod === 'elitepay' && (
+                  <div className="p-3 bg-gradient-to-b from-indigo-50/60 to-slate-50 border border-indigo-200 rounded-2xl space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-gray-900 uppercase flex items-center gap-1">
+                        <Zap className="w-3.5 h-3.5 text-indigo-600" />
+                        Elite Pay PIX
+                      </span>
+                      <span className="text-xs font-extrabold text-indigo-600 font-mono">
+                        R$ {previewTotal.toLocaleString('pt-BR')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[10px] bg-white p-2 rounded-lg border border-gray-200 text-gray-500">
+                      <span>Estadia ({previewNights} noites):</span>
+                      <strong className="font-mono text-gray-800">
+                        {previewDates.checkIn} → {previewDates.checkOut}
+                      </strong>
+                    </div>
+
+                    <div className="flex flex-col items-center justify-center p-2.5 bg-white rounded-xl border border-gray-200">
+                      {eliteTestResult?.data?.qr_base64 ? (
+                        <img
+                          src={eliteTestResult.data.qr_base64}
+                          alt="QR Code Elite Pay"
+                          className="w-28 h-28 object-contain"
+                        />
+                      ) : (
+                        <div className="w-28 h-28 border-2 border-dashed border-indigo-400/50 rounded-xl flex flex-col items-center justify-center p-2 text-center bg-indigo-50/30">
+                          <QrCode className="w-10 h-10 text-indigo-600 mb-1" />
+                          <span className="text-[10px] font-bold text-gray-900">QR Code Elite Pay</span>
+                        </div>
+                      )}
+                      <span className="text-[10px] text-gray-400 mt-1.5">
+                        {settings.elitePay?.apiKey ? 'API Key Elite Pay configurada' : 'Configure sua API Key ao lado'}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const code = eliteTestResult?.data?.pix_code || settings.pix.copyPasteCode || settings.pix.pixKey;
+                        if (code) {
+                          navigator.clipboard?.writeText(code);
+                          setPreviewCopied(true);
+                          setTimeout(() => setPreviewCopied(false), 1800);
+                        }
+                      }}
+                      className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {previewCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{previewCopied ? 'Copiado!' : 'Copiar Código PIX Elite Pay'}</span>
                     </button>
                   </div>
                 )}

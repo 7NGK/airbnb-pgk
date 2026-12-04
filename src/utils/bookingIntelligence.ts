@@ -194,3 +194,55 @@ export function syncHouseMetricsFromLeads(houses: HouseListing[], leads: LeadBoo
     };
   });
 }
+
+export interface StayPricingBreakdown {
+  subtotal: number;
+  cleaningFee: number;
+  serviceFee: number;
+  grandTotal: number;
+  paymentMode: 'full_online' | 'fee_online_rest_at_property';
+  amountDueNow: number;
+  amountDueAtProperty: number;
+}
+
+/**
+ * Computes stay pricing breakdown, splitting online reservation fee vs check-in balance
+ * when the property creator configured `fee_online_rest_at_property`.
+ */
+export function calculateStayPricing(
+  pricing: HouseListing['pricing'],
+  nights: number
+): StayPricingBreakdown {
+  const safeNights = Math.max(1, nights);
+  const subtotal = (pricing.pricePerNight || 0) * safeNights;
+  const cleaningFee = pricing.cleaningFee || 0;
+  const serviceFee = Math.round(subtotal * (pricing.serviceFeeRate || 0));
+  const grandTotal = subtotal + cleaningFee + serviceFee;
+  const paymentMode = pricing.paymentMode || 'full_online';
+
+  if (paymentMode === 'fee_online_rest_at_property') {
+    const customFee = pricing.onlineReservationFee || 0;
+    const rawFee = customFee > 0 ? customFee : cleaningFee + serviceFee;
+    const amountDueNow = Math.min(grandTotal, Math.max(0, rawFee));
+    const amountDueAtProperty = Math.max(0, grandTotal - amountDueNow);
+    return {
+      subtotal,
+      cleaningFee,
+      serviceFee,
+      grandTotal,
+      paymentMode,
+      amountDueNow,
+      amountDueAtProperty,
+    };
+  }
+
+  return {
+    subtotal,
+    cleaningFee,
+    serviceFee,
+    grandTotal,
+    paymentMode: 'full_online',
+    amountDueNow: grandTotal,
+    amountDueAtProperty: 0,
+  };
+}

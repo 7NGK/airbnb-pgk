@@ -17,46 +17,59 @@ export async function sendTelegramNotification(
   parseMode: 'HTML' | 'Markdown' = 'HTML'
 ): Promise<TelegramSendResult> {
   const token = settings.botToken?.trim();
-  const chatId = settings.chatId?.trim();
+  const primaryId = settings.chatId?.trim();
+  const extraIds = (settings.dmRecipients || [])
+    .map((r) => r.chatId?.trim())
+    .filter((id): id is string => Boolean(id));
+
+  const targetChatIds = Array.from(
+    new Set([primaryId, ...extraIds].filter((id): id is string => Boolean(id)))
+  );
 
   // If no credentials configured yet, we return simulated success with notice
-  if (!token || !chatId) {
+  if (!token || targetChatIds.length === 0) {
     return {
       success: false,
       simulated: true,
-      error: 'Token do Bot ou Chat ID não configurados no painel Telegram.',
+      error: 'Token do Bot ou Chat ID / ID de Usuário DM não configurados no painel Telegram.',
     };
   }
 
   try {
     const url = `https://api.telegram.org/bot${token}/sendMessage`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: messageText,
-        parse_mode: parseMode,
-        disable_web_page_preview: false,
-      }),
-    });
+    const results = await Promise.all(
+      targetChatIds.map(async (targetId) => {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: targetId,
+            text: messageText,
+            parse_mode: parseMode,
+            disable_web_page_preview: false,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        return { targetId, ok: response.ok && Boolean(data.ok), data, status: response.status, statusText: response.statusText };
+      })
+    );
 
-    const data = await response.json();
+    const succeeded = results.filter((r) => r.ok);
+    const failed = results.filter((r) => !r.ok);
 
-    if (!response.ok || !data.ok) {
+    if (succeeded.length === 0) {
+      const firstErr = failed[0];
       return {
         success: false,
-        error: data.description || `Erro HTTP ${response.status}: ${response.statusText}`,
-        responsePayload: data,
+        error: firstErr?.data?.description || `Erro HTTP ${firstErr?.status}: ${firstErr?.statusText}`,
+        responsePayload: firstErr?.data,
       };
     }
 
     return {
       success: true,
-      statusText: 'Mensagem entregue no Telegram com sucesso!',
-      responsePayload: data,
+      statusText: `Mensagem entregue na DM/Chat de ${succeeded.length}/${targetChatIds.length} destinatário(s)!`,
+      responsePayload: succeeded[0].data,
     };
   } catch (err: any) {
     return {

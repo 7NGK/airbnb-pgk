@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Wifi, Battery, Signal, Maximize2, Minimize2, Smartphone, Monitor, ExternalLink } from 'lucide-react';
 
 interface IPhoneDeviceFrameProps {
@@ -10,8 +10,19 @@ export const IPhoneDeviceFrame: React.FC<IPhoneDeviceFrameProps> = ({
   children,
   onOpenNewTab,
 }) => {
-  const [scale, setScale] = useState<number>(0.92);
+  const computeAutoScale = () => {
+    if (typeof window === 'undefined') return 0.92;
+    const avail = window.innerWidth - 20;
+    return avail < 430 ? Math.max(0.72, Number((avail / 412).toFixed(2))) : 0.92;
+  };
+  const [scale, setScale] = useState<number>(computeAutoScale);
   const [viewMode, setViewMode] = useState<'iphone' | 'fullscreen'>('iphone');
+
+  useEffect(() => {
+    const onResize = () => setScale(computeAutoScale());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   if (viewMode === 'fullscreen') {
     return (
@@ -31,12 +42,13 @@ export const IPhoneDeviceFrame: React.FC<IPhoneDeviceFrameProps> = ({
   }
 
   return (
-    <div className="flex flex-col items-center justify-center p-4 sm:p-6 min-h-[90vh]">
+    <div className="flex flex-col items-center justify-start sm:justify-center p-2 sm:p-6 w-full max-w-full overflow-x-hidden min-h-[85dvh]">
       {/* Top Floating Control Bar */}
-      <div className="mb-4 flex items-center gap-3 bg-white/90 backdrop-blur-md px-4 py-2 rounded-2xl shadow-sm border border-slate-200 text-xs text-slate-700">
+      <div className="mb-3 sm:mb-4 flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-white/95 backdrop-blur-md px-3 sm:px-4 py-2 rounded-2xl shadow-sm border border-slate-200 text-xs text-slate-700 max-w-full">
         <span className="font-semibold text-slate-900 flex items-center gap-1.5">
           <Smartphone className="w-4 h-4 text-[#E61E4D]" />
-          Visualização em Tempo Real (Idêntica à Imagem)
+          <span className="hidden sm:inline">Visualização em Tempo Real (Idêntica à Imagem)</span>
+          <span className="sm:hidden">Preview Mobile</span>
         </span>
 
         <div className="h-4 w-px bg-slate-200" />

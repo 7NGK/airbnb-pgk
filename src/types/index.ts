@@ -13,7 +13,9 @@ export type PaymentStatus =
   | 'recusado'
   | 'estornado';
 
-export type PaymentMethod = 'pix' | 'uniaopay' | 'cartao' | 'transferencia';
+export type PaymentMethod = 'pix' | 'uniaopay' | 'elitepay' | 'cartao' | 'transferencia';
+
+export type CreatorPermissionStatus = 'none' | 'pending' | 'approved' | 'blocked';
 
 export interface HouseReview {
   id: string;
@@ -79,6 +81,8 @@ export interface HouseListing {
     serviceFeeRate: number;
     currency: string;
     minNights: number;
+    paymentMode?: 'full_online' | 'fee_online_rest_at_property';
+    onlineReservationFee?: number;
   };
   amenities: string[];
   houseRules: {
@@ -114,6 +118,8 @@ export interface HouseListing {
   };
   featured?: boolean;
   status?: 'published' | 'draft';
+  createdByProfileId?: string;
+  createdByName?: string;
   metrics?: {
     views: number;
     bookingClicks: number;
@@ -171,6 +177,9 @@ export interface LeadBooking {
     serviceFee: number;
     discount: number;
     total: number;
+    paymentMode?: 'full_online' | 'fee_online_rest_at_property';
+    amountDueNow?: number;
+    amountDueAtProperty?: number;
   };
   payment: {
     method: PaymentMethod;
@@ -198,8 +207,21 @@ export interface UniaoPayConfig {
   lastStatus?: 'connected' | 'error' | 'pending';
 }
 
+export interface ElitePayConfig {
+  enabled: boolean;
+  apiKey: string;
+  apiSecret?: string;
+  endpointUrl?: string;
+  webhookUrl: string;
+  autoApproveOnWebhook: boolean;
+  lastTestedAt?: string;
+  lastStatus?: 'connected' | 'error' | 'pending';
+}
+
 export interface PaymentSettings {
+  preferredPixGateway?: 'uniaopay' | 'elitepay' | 'both' | 'manual';
   uniaoPay: UniaoPayConfig;
+  elitePay: ElitePayConfig;
   pix: {
     enabled: boolean;
     keyType: 'cpf' | 'cnpj' | 'email' | 'phone' | 'random';
@@ -232,6 +254,7 @@ export interface PaymentSettings {
 export interface TelegramSettings {
   botToken: string;
   chatId: string;
+  dmRecipients?: Array<{ id: string; chatId: string; label: string }>;
   enabled: boolean;
   events: {
     onNewLead: boolean;
@@ -243,6 +266,12 @@ export interface TelegramSettings {
   lastTestedAt?: string;
   lastStatus?: 'ok' | 'error';
   lastErrorMessage?: string;
+}
+
+export interface SiteSettings {
+  faviconUrl: string;
+  brandName: string;
+  updatedAt?: string;
 }
 
 export interface NotificationLog {
@@ -289,6 +318,10 @@ export interface LeadAccount {
   lastHouseSlug?: string;
   bookingIds: string[];
   autoLoginToken: string;
+  creatorStatus?: CreatorPermissionStatus;
+  creatorRequestedAt?: string;
+  creatorApprovedAt?: string;
+  creatorNotes?: string;
   createdAt: string;
   updatedAt: string;
   lastLoginAt: string;

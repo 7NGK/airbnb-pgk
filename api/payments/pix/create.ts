@@ -1,14 +1,22 @@
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security';
+
 // Vercel Serverless Proxy for União 7 Pay PIX creation (avoids browser CORS issues)
 export default async function handler(req: any, res: any) {
+  applySecurityHeaders(res);
   if (req.method !== 'POST') {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
+  if (!enforceRateLimit(req, res, { maxRequests: 30, windowMs: 60_000, bucket: 'uniaopay_create' })) {
+    return;
+  }
 
   try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    const body = parseSafeBody(req, res, 64_000);
+    if (!body) return;
     const { apiKey, amount, description, external_id, webhook_url } = body;
+    const resolvedKey = String(apiKey || process.env.UNIAOPAY_API_KEY || '').trim();
 
-    if (!apiKey || !String(apiKey).trim()) {
+    if (!resolvedKey) {
       return res.status(400).json({ success: false, error: 'Missing x-api-key' });
     }
 
@@ -16,7 +24,7 @@ export default async function handler(req: any, res: any) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': String(apiKey).trim(),
+        'x-api-key': resolvedKey,
       },
       body: JSON.stringify({
         amount: Number(amount),

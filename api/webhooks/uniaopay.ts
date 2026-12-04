@@ -1,16 +1,29 @@
+import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../_security';
+
 // Vercel Serverless Webhook for União 7 Pay payment confirmations
+// Official payload: { event: "payment.confirmed", transaction: { id, amount, external_id, status } }
 export default async function handler(req: any, res: any) {
+  applySecurityHeaders(res);
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
+  if (!enforceRateLimit(req, res, { maxRequests: 120, windowMs: 60_000, bucket: 'wh_uniaopay' })) {
+    return;
+  }
 
   try {
-    const payload = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    const payload = parseSafeBody(req, res, 128_000);
+    if (!payload) return;
+    const tx = payload.transaction || {};
     return res.status(200).json({
       ok: true,
+      provider: 'União 7 Pay',
       receivedAt: new Date().toISOString(),
-      external_id: payload.external_id || null,
-      status: payload.status || 'received',
+      event: payload.event || null,
+      transaction_id: tx.id || payload.transaction_id || null,
+      external_id: tx.external_id || payload.external_id || null,
+      status: tx.status || payload.status || 'received',
+      amount: tx.amount || payload.amount || null,
     });
   } catch (err: any) {
     return res.status(400).json({ ok: false, error: err?.message || 'Invalid webhook payload' });

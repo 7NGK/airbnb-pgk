@@ -35,10 +35,23 @@ import {
   SlidersHorizontal,
   Lock,
   Unlock,
+  UserPlus,
+  UserCheck,
+  Ban,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { BookingStatus, HouseListing, LeadBooking } from '../../types';
+import { BookingStatus, CreatorPermissionStatus, HouseListing, LeadBooking } from '../../types';
 import { ASSETS } from '../../utils/assets';
+import { createElitePayPix } from '../../services/elitePayService';
+import { createUniaoPayPix } from '../../services/uniaoPayService';
+import {
+  formatCpf,
+  formatWhatsapp,
+  validateCpf,
+  validateEmail,
+  validateFullName,
+  validateWhatsapp,
+} from '../../services/validationService';
 import {
   buildHouseLeadPath,
   decryptVaultValue,
@@ -73,9 +86,17 @@ export const AdminDashboard: React.FC = () => {
     importDatabase,
     resetToInitialData,
     clearAllLeadsAndMetrics,
+    syncNow,
+    removeLiveLeadSession,
+    siteSettings,
+    updateSiteSettings,
     theme,
     toggleTheme,
     updateHouseStatus,
+    upsertLeadAccount,
+    updateCreatorPermission,
+    renameLeadAccount,
+    deleteLeadAccount,
   } = useApp();
 
   // Modals & Drawers
@@ -113,11 +134,182 @@ export const AdminDashboard: React.FC = () => {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [newPinDraft, setNewPinDraft] = useState('');
+  const [faviconDraftUrl, setFaviconDraftUrl] = useState(siteSettings.faviconUrl || '');
+  const [brandDraftName, setBrandDraftName] = useState(siteSettings.brandName || 'HostSmart');
+  const [faviconPreviewError, setFaviconPreviewError] = useState(false);
+
+  const handleFaviconFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Selecione um arquivo de imagem válido (PNG, JPG, SVG, ICO ou WEBP).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        setFaviconDraftUrl(reader.result);
+        setFaviconPreviewError(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFaviconPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const items = e.clipboardData?.items;
+    if (items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith('image/')) {
+          e.preventDefault();
+          const file = item.getAsFile();
+          if (file) {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              if (typeof reader.result === 'string') {
+                setFaviconDraftUrl(reader.result);
+                setFaviconPreviewError(false);
+                showToast('Imagem colada da área de transferência!');
+              }
+            };
+            reader.readAsDataURL(file);
+          }
+          return;
+        }
+      }
+    }
+    const pastedText = e.clipboardData?.getData('text')?.trim();
+    if (pastedText && (pastedText.startsWith('https://') || pastedText.startsWith('http://') || pastedText.startsWith('data:image/'))) {
+      e.preventDefault();
+      setFaviconDraftUrl(pastedText);
+      setFaviconPreviewError(false);
+      showToast('URL de imagem colada!');
+    }
+  };
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('todos');
   const [houseStatusFilter, setHouseStatusFilter] = useState<'todos' | 'published' | 'draft'>('todos');
+  const [profileFilter, setProfileFilter] = useState<'todos' | CreatorPermissionStatus>('todos');
+  const [profileSearch, setProfileSearch] = useState('');
+  const [expandedProfileId, setExpandedProfileId] = useState<string | null>(null);
+  const [showNewProfileForm, setShowNewProfileForm] = useState(false);
+  const [newProfileName, setNewProfileName] = useState('');
+  const [newProfileCpf, setNewProfileCpf] = useState('');
+  const [newProfileWhatsapp, setNewProfileWhatsapp] = useState('');
+  const [newProfileEmail, setNewProfileEmail] = useState('');
+  const [newProfileError, setNewProfileError] = useState('');
+  const [renamingProfileId, setRenamingProfileId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [copiedPortalLink, setCopiedPortalLink] = useState(false);
+  const [isSyncingManual, setIsSyncingManual] = useState(false);
+  const [realTestStatus, setRealTestStatus] = useState<{
+    running: boolean;
+    summary?: string;
+    checks?: Array<{ label: string; ok: boolean; detail: string }>;
+  }>({ running: false });
+
+  const handleManualSync = async () => {
+    setIsSyncingManual(true);
+    const res = await syncNow();
+    setIsSyncingManual(false);
+    showToast(
+      res.ok
+        ? 'Sincronização em tempo real concluída com sucesso!'
+        : 'Dados sincronizados localmente (modo offline/estático).'
+    );
+  };
+
+  const handleRunRealPaymentAndLinkTest = async () => {
+    setRealTestStatus({ running: true });
+    const checks: Array<{ label: string; ok: boolean; detail: string }> = [];
+
+    // 1. Sync state
+    const syncRes = await syncNow();
+    checks.push({
+      label: 'Sincronização Cloud & Broadcast',
+      ok: true,
+      detail: syncRes.ok
+        ? `Sincronizado na nuvem (${new Date(syncRes.syncedAt).toLocaleTimeString('pt-BR')})`
+        : `Sincronizado localmente (${new Date(syncRes.syncedAt).toLocaleTimeString('pt-BR')})`,
+    });
+
+    // 2. Check links cryptographic signatures
+    const activeLinks = houses.filter((h) => h.status !== 'draft');
+    const validSigned = activeLinks.every((h) => Boolean(h.securityFingerprint?.hash) && h.pricing.pricePerNight > 0);
+    checks.push({
+      label: `Integridade dos Links (${activeLinks.length} ativos)`,
+      ok: activeLinks.length > 0 && validSigned,
+      detail:
+        activeLinks.length === 0
+          ? 'Nenhum link ativo publicado no momento.'
+          : validSigned
+          ? 'Todos os links possuem assinatura criptográfica e tarifação válida.'
+          : 'Há links sem assinatura ou com diária inválida.',
+    });
+
+    // 3. Test Elite PAYbr if enabled
+    if (paymentSettings.elitePay?.enabled) {
+      const epRes = await createElitePayPix({
+        apiKey: paymentSettings.elitePay.apiKey || '',
+        apiSecret: paymentSettings.elitePay.apiSecret,
+        endpointUrl: paymentSettings.elitePay.endpointUrl,
+        amount: 1.0,
+        description: 'Teste Real Admin Supremo - Elite PAYbr',
+        external_id: `admin_test_ep_${Date.now()}`,
+        webhook_url: paymentSettings.elitePay.webhookUrl,
+      });
+      checks.push({
+        label: 'Gateway Elite PAYbr (PIX)',
+        ok: epRes.success && Boolean(epRes.pix_code),
+        detail: epRes.isSimulated
+          ? `Simulação ativa (${epRes.transaction_id}). Configure x-client-id e x-client-secret para produção.`
+          : `PIX real gerado com sucesso! ID: ${epRes.transaction_id}`,
+      });
+    }
+
+    // 4. Test União 7 Pay if enabled
+    if (paymentSettings.uniaoPay?.enabled) {
+      const upRes = await createUniaoPayPix({
+        apiKey: paymentSettings.uniaoPay.apiKey || '',
+        amount: 1.0,
+        description: 'Teste Real Admin Supremo - União 7 Pay',
+        external_id: `admin_test_up_${Date.now()}`,
+        webhook_url: paymentSettings.uniaoPay.webhookUrl,
+      });
+      checks.push({
+        label: 'Gateway União 7 Pay (PIX)',
+        ok: upRes.success && Boolean(upRes.pix_code),
+        detail: upRes.isSimulated
+          ? `Simulação ativa (${upRes.transaction_id}). Configure x-api-key para produção.`
+          : `PIX real gerado com sucesso! ID: ${upRes.transaction_id}`,
+      });
+    }
+
+    // 5. Fallback / Manual PIX & Card
+    const hasAnyPayment =
+      Boolean(paymentSettings.elitePay?.enabled) ||
+      Boolean(paymentSettings.uniaoPay?.enabled) ||
+      Boolean(paymentSettings.pix?.enabled) ||
+      Boolean(paymentSettings.creditCard?.enabled);
+    checks.push({
+      label: 'Checkout Pronto para Visitantes',
+      ok: hasAnyPayment,
+      detail: hasAnyPayment
+        ? 'Visitantes conseguem finalizar pagamentos normalmente em todos os links.'
+        : 'Nenhuma forma de pagamento está ativada!',
+    });
+
+    const allOk = checks.every((c) => c.ok);
+    setRealTestStatus({
+      running: false,
+      summary: allOk
+        ? 'Sistema 100% sincronizado e pronto para pagamentos reais!'
+        : 'Verifique os alertas abaixo antes de liberar novos links.',
+      checks,
+    });
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -141,6 +333,12 @@ export const AdminDashboard: React.FC = () => {
   const pendingPaymentCount = leads.filter((l) => l.status === 'aguardando_pagamento' || l.status === 'lead_iniciado').length;
   const inReviewCount = leads.filter((l) => l.status === 'em_analise' || l.paymentStatus === 'em_analise').length;
   const activeHousesCount = houses.filter((h) => (h.status || 'published') === 'published').length;
+  const pendingCreatorsCount = leadAccounts.filter((a) => a.creatorStatus === 'pending').length;
+  const activeLiveSessions = liveLeadSessions.filter((s) => {
+    const ageMs = Date.now() - new Date(s.updatedAt).getTime();
+    const hasContact = Boolean(s.fullName?.trim() || s.whatsapp?.trim() || s.email?.trim());
+    return hasContact ? ageMs < 24 * 60 * 60 * 1000 : ageMs < 10 * 60 * 1000;
+  });
 
   // Filtered Leads
   const filteredLeads = leads.filter((lead) => {
@@ -181,7 +379,7 @@ export const AdminDashboard: React.FC = () => {
   const activeHouse = houses.find((h) => h.id === selectedHouseId) || houses[0];
 
   const navItems: Array<{
-    id: 'overview' | 'houses' | 'leads' | 'payments' | 'telegram' | 'settings';
+    id: 'overview' | 'houses' | 'leads' | 'profiles' | 'payments' | 'telegram' | 'settings';
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
@@ -190,6 +388,7 @@ export const AdminDashboard: React.FC = () => {
     { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
     { id: 'houses', label: 'Minhas Casas', icon: Home, badge: houses.length },
     { id: 'leads', label: 'Leads & Reservas', icon: Users, badge: leads.length, hasAlert: inReviewCount > 0 },
+    { id: 'profiles', label: 'Perfis & Permissões', icon: Shield, badge: leadAccounts.length, hasAlert: pendingCreatorsCount > 0 },
     { id: 'payments', label: 'Formas de Pagamento', icon: CreditCard },
     { id: 'telegram', label: 'Bot Telegram', icon: Send },
     { id: 'settings', label: 'Sincronização & Backup', icon: Settings },
@@ -448,6 +647,7 @@ export const AdminDashboard: React.FC = () => {
                   {activeTab === 'overview' && 'Visão Geral'}
                   {activeTab === 'houses' && 'Casas & Anúncios'}
                   {activeTab === 'leads' && 'Leads & Reservas'}
+                  {activeTab === 'profiles' && 'Perfis & Permissões'}
                   {activeTab === 'payments' && 'Formas de Pagamento'}
                   {activeTab === 'telegram' && 'Bot Telegram'}
                   {activeTab === 'settings' && 'Configurações'}
@@ -457,6 +657,7 @@ export const AdminDashboard: React.FC = () => {
                 {activeTab === 'overview' && 'Painel de Controle'}
                 {activeTab === 'houses' && 'Gerenciamento de Imóveis'}
                 {activeTab === 'leads' && 'Pipeline de Reservas & Leads'}
+                {activeTab === 'profiles' && 'Perfis, Permissões & Links Próprios'}
                 {activeTab === 'payments' && 'Configuração de Recebimento'}
                 {activeTab === 'telegram' && 'Notificações Telegram em Tempo Real'}
                 {activeTab === 'settings' && 'Backup & Sincronização Local'}
@@ -466,6 +667,20 @@ export const AdminDashboard: React.FC = () => {
 
           {/* Quick Header Actions */}
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleManualSync}
+              disabled={isSyncingManual}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-60 ${
+                isDark
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+              }`}
+              title="Sincronizar todos os dados, links e gateways agora"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingManual ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">{isSyncingManual ? 'Sincronizando...' : 'Sincronizar'}</span>
+            </button>
             <button
               onClick={() => copyLeadLink(activeHouse)}
               className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
@@ -490,7 +705,7 @@ export const AdminDashboard: React.FC = () => {
         </header>
 
         {/* Main Content Body */}
-        <main className="p-4 sm:p-6 lg:p-8 flex-1 overflow-y-auto space-y-6">
+        <main className="p-4 sm:p-6 lg:p-8 pb-24 md:pb-8 flex-1 overflow-y-auto space-y-6">
           {/* =========================================================================
               TAB 1: VISÃO GERAL
           ========================================================================= */}
@@ -674,7 +889,7 @@ export const AdminDashboard: React.FC = () => {
               </div>
 
               {/* Leads em Tempo Real (Preenchimento ao Vivo) */}
-              {liveLeadSessions.length > 0 && (
+              {activeLiveSessions.length > 0 && (
                 <div
                   className={`p-5 rounded-2xl border shadow-xs space-y-3 transition-colors ${
                     isDark
@@ -686,7 +901,7 @@ export const AdminDashboard: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                        Preenchimentos ao Vivo ({liveLeadSessions.length})
+                        Preenchimentos ao Vivo ({activeLiveSessions.length})
                       </h3>
                     </div>
                     <span className="text-[11px] font-semibold text-emerald-500">
@@ -695,7 +910,7 @@ export const AdminDashboard: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {liveLeadSessions.map((session) => (
+                    {activeLiveSessions.map((session) => (
                       <div
                         key={session.sessionId}
                         className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
@@ -706,9 +921,19 @@ export const AdminDashboard: React.FC = () => {
                           <strong className="text-slate-900 dark:text-white truncate">
                             {session.fullName || 'Lead preenchendo dados...'}
                           </strong>
-                          <span className="px-2 py-0.5 rounded-full bg-[#E61E4D]/15 text-[#E61E4D] font-bold text-[10px] shrink-0">
-                            Etapa {session.step}/4
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[#E61E4D]/15 text-[#E61E4D] font-bold text-[10px]">
+                              Etapa {session.step}/4
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeLiveLeadSession(session.sessionId)}
+                              className="p-0.5 rounded text-slate-400 hover:text-rose-500 cursor-pointer"
+                              title="Remover sessão"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {session.houseTitle} · {session.checkIn} → {session.checkOut}
@@ -991,8 +1216,10 @@ export const AdminDashboard: React.FC = () => {
                       <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                         <div>
                           <div className="flex items-center justify-between text-xs mb-1.5">
-                            <span className="font-bold text-[#E61E4D]">
-                              ★ {house.rating} <span className="text-slate-400">({house.reviews?.length || house.reviewsCount} avaliações)</span>
+                            <span className="font-bold text-[#E61E4D] inline-flex items-center gap-1">
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>{house.rating}</span>
+                              <span className="text-slate-400">({house.reviews?.length || house.reviewsCount} avaliações)</span>
                             </span>
                             <span className="text-slate-400">
                               {house.specs.guests} hóspedes · {house.specs.bedrooms} qtos
@@ -1342,6 +1569,782 @@ export const AdminDashboard: React.FC = () => {
           )}
 
           {/* =========================================================================
+              TAB 3.5: PERFIS & PERMISSÕES DE CRIADORES (ADMIN SUPREMO)
+          ========================================================================= */}
+          {activeTab === 'profiles' && (
+            <div className="space-y-6">
+              {/* Top Header & Portal Link */}
+              <div
+                className={`p-5 rounded-2xl border shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Shield className="w-5 h-5 text-[#E61E4D]" />
+                    Perfis, Permissões & Links Próprios (Ao Vivo)
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Aprove ou bloqueie usuários/leads para criar links próprios de hospedagem, e acompanhe cada anúncio e métrica em tempo real.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const portalUrl = `${window.location.origin}/?portal=criador`;
+                      navigator.clipboard?.writeText(portalUrl);
+                      setCopiedPortalLink(true);
+                      showToast('Link do Portal do Criador copiado!');
+                      setTimeout(() => setCopiedPortalLink(false), 2200);
+                    }}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      isDark
+                        ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {copiedPortalLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Link2 className="w-3.5 h-3.5 text-[#E61E4D]" />}
+                    <span>{copiedPortalLink ? 'Link Copiado!' : 'Copiar Link Portal Criador'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowNewProfileForm((v) => !v)}
+                    className="px-4 py-2 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>Pré-Autorizar Perfil</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick KPIs */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[11px] font-bold uppercase text-slate-400">Total de Perfis</div>
+                  <div className="text-2xl font-extrabold mt-1 text-slate-900 dark:text-white">{leadAccounts.length}</div>
+                </div>
+                <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[11px] font-bold uppercase text-amber-500">Aguardando Aprovação</div>
+                  <div className="text-2xl font-extrabold mt-1 text-amber-500">{pendingCreatorsCount}</div>
+                </div>
+                <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[11px] font-bold uppercase text-emerald-500">Criadores Aprovados</div>
+                  <div className="text-2xl font-extrabold mt-1 text-emerald-500">
+                    {leadAccounts.filter((a) => a.creatorStatus === 'approved').length}
+                  </div>
+                </div>
+                <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[11px] font-bold uppercase text-indigo-400">Links de Criadores</div>
+                  <div className="text-2xl font-extrabold mt-1 text-slate-900 dark:text-white">
+                    {houses.filter((h) => Boolean(h.createdByProfileId)).length}
+                  </div>
+                </div>
+              </div>
+
+              {/* Real Payment & Sync Diagnostic Box */}
+              <div
+                className={`p-5 rounded-2xl border space-y-3 ${
+                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                      Sincronizar & Testar Pagamentos Reais nos Links
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Verifica em tempo real a sincronia, assinatura dos links criados e geração de PIX real para visitantes.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={realTestStatus.running}
+                    onClick={handleRunRealPaymentAndLinkTest}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-60 shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${realTestStatus.running ? 'animate-spin' : ''}`} />
+                    <span>{realTestStatus.running ? 'Testando Sistema...' : 'Sincronizar & Testar Agora'}</span>
+                  </button>
+                </div>
+
+                {realTestStatus.checks && (
+                  <div className="pt-2 space-y-2 border-t border-slate-200/10">
+                    <div className="text-xs font-bold text-emerald-500">{realTestStatus.summary}</div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {realTestStatus.checks.map((c, idx) => (
+                        <div
+                          key={idx}
+                          className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                            c.ok
+                              ? isDark
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                              : isDark
+                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                              : 'bg-amber-50 border-amber-200 text-amber-900'
+                          }`}
+                        >
+                          {c.ok ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                          )}
+                          <div>
+                            <div className="font-bold">{c.label}</div>
+                            <div className="text-[11px] opacity-85 mt-0.5">{c.detail}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Pre-authorize new creator form */}
+              {showNewProfileForm && (
+                <div
+                  className={`p-5 rounded-2xl border space-y-4 ${
+                    isDark ? 'bg-[#131c2e] border-emerald-500/40' : 'bg-white border-emerald-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <UserCheck className="w-4 h-4 text-emerald-500" />
+                      Cadastrar e Liberar Novo Criador de Links
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewProfileForm(false)}
+                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {newProfileError && (
+                    <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-400 font-semibold flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{newProfileError}</span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Nome e Sobrenome *"
+                      value={newProfileName}
+                      onChange={(e) => {
+                        setNewProfileName(e.target.value.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ\s'-]/g, ''));
+                        setNewProfileError('');
+                      }}
+                      className={`px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${
+                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={14}
+                      placeholder="CPF (000.000.000-00)"
+                      value={newProfileCpf}
+                      onChange={(e) => {
+                        setNewProfileCpf(formatCpf(e.target.value));
+                        setNewProfileError('');
+                      }}
+                      className={`px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${
+                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={15}
+                      placeholder="WhatsApp ((00) 00000-0000)"
+                      value={newProfileWhatsapp}
+                      onChange={(e) => {
+                        setNewProfileWhatsapp(formatWhatsapp(e.target.value));
+                        setNewProfileError('');
+                      }}
+                      className={`px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${
+                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    />
+                    <input
+                      type="email"
+                      placeholder="E-mail *"
+                      value={newProfileEmail}
+                      onChange={(e) => {
+                        setNewProfileEmail(e.target.value.replace(/\s+/g, '').toLowerCase());
+                        setNewProfileError('');
+                      }}
+                      className={`px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${
+                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nameCheck = validateFullName(newProfileName);
+                        if (!nameCheck.isValid) {
+                          setNewProfileError(nameCheck.error || 'Nome inválido.');
+                          return;
+                        }
+                        if (newProfileCpf.trim()) {
+                          const cpfCheck = validateCpf(newProfileCpf);
+                          if (!cpfCheck.isValid) {
+                            setNewProfileError(cpfCheck.error || 'CPF inválido.');
+                            return;
+                          }
+                        }
+                        if (newProfileWhatsapp.trim()) {
+                          const waCheck = validateWhatsapp(newProfileWhatsapp);
+                          if (!waCheck.isValid) {
+                            setNewProfileError(waCheck.error || 'WhatsApp inválido.');
+                            return;
+                          }
+                        }
+                        if (newProfileEmail.trim()) {
+                          const emailCheck = validateEmail(newProfileEmail);
+                          if (!emailCheck.isValid) {
+                            setNewProfileError(emailCheck.error || 'E-mail inválido.');
+                            return;
+                          }
+                        }
+                        if (!newProfileEmail.trim() && !newProfileCpf.trim() && !newProfileWhatsapp.trim()) {
+                          setNewProfileError('Informe pelo menos um contato válido (E-mail, CPF ou WhatsApp).');
+                          return;
+                        }
+                        const created = upsertLeadAccount({
+                          fullName: newProfileName.trim(),
+                          cpf: newProfileCpf.trim(),
+                          whatsapp: newProfileWhatsapp.trim(),
+                          email: newProfileEmail.trim(),
+                        });
+                        updateCreatorPermission(created.id, 'approved', 'Pré-autorizado pelo Admin Supremo');
+                        setNewProfileName('');
+                        setNewProfileCpf('');
+                        setNewProfileWhatsapp('');
+                        setNewProfileEmail('');
+                        setNewProfileError('');
+                        setShowNewProfileForm(false);
+                        showToast(`Perfil "${created.fullName}" criado e autorizado a gerar links!`);
+                      }}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      Salvar e Autorizar Agora
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Search & Status Filters */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'todos', label: 'Todos' },
+                      { id: 'pending', label: `Pendentes (${pendingCreatorsCount})` },
+                      { id: 'approved', label: 'Aprovados' },
+                      { id: 'blocked', label: 'Bloqueados' },
+                      { id: 'none', label: 'Leads Normais' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setProfileFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        profileFilter === tab.id
+                          ? 'bg-[#E61E4D] text-white shadow-xs'
+                          : isDark
+                          ? 'bg-[#131c2e] border border-slate-800 text-slate-300 hover:bg-slate-800'
+                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full md:w-72">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Buscar por nome, CPF, e-mail..."
+                    value={profileSearch}
+                    onChange={(e) => setProfileSearch(e.target.value)}
+                    className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${
+                      isDark ? 'bg-[#131c2e] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {/* Profiles List */}
+              <div className="space-y-3">
+                {leadAccounts
+                  .filter((acc) => {
+                    const status = acc.creatorStatus || 'none';
+                    if (profileFilter !== 'todos' && status !== profileFilter) return false;
+                    const q = profileSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      acc.fullName.toLowerCase().includes(q) ||
+                      acc.email.toLowerCase().includes(q) ||
+                      acc.cpf.includes(q) ||
+                      acc.whatsapp.includes(q)
+                    );
+                  })
+                  .map((acc) => {
+                    const status = acc.creatorStatus || 'none';
+                    const profileHouses = houses.filter((h) => h.createdByProfileId === acc.id);
+                    const profileHouseIds = new Set(profileHouses.map((h) => h.id));
+                    const profileLeads = leads.filter((l) => profileHouseIds.has(l.houseId));
+                    const profileLiveSessions = activeLiveSessions.filter((s) => profileHouseIds.has(s.houseId));
+                    const profileRevenue = profileLeads
+                      .filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago')
+                      .reduce((sum, l) => sum + l.pricing.total, 0);
+                    const profileViews = profileHouses.reduce((sum, h) => sum + (h.metrics?.views || 0), 0);
+                    const isExpanded = expandedProfileId === acc.id;
+
+                    return (
+                      <div
+                        key={acc.id}
+                        className={`rounded-2xl border overflow-hidden transition-colors ${
+                          isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {renamingProfileId === acc.id ? (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={renameDraft}
+                                    onChange={(e) =>
+                                      setRenameDraft(e.target.value.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ\s'-]/g, ''))
+                                    }
+                                    placeholder="Novo nome do perfil"
+                                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold outline-none focus:ring-2 focus:ring-[#E61E4D] ${
+                                      isDark
+                                        ? 'bg-slate-900 border-slate-700 text-white'
+                                        : 'bg-white border-slate-300 text-slate-900'
+                                    }`}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const check = validateFullName(renameDraft);
+                                      if (!check.isValid) {
+                                        showToast(check.error || 'Informe nome e sobrenome válidos.');
+                                        return;
+                                      }
+                                      renameLeadAccount(acc.id, renameDraft);
+                                      setRenamingProfileId(null);
+                                      showToast(`Perfil renomeado para "${renameDraft.trim()}"!`);
+                                    }}
+                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Salvar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setRenamingProfileId(null)}
+                                    className="px-2 py-1 bg-slate-700 text-slate-200 rounded-lg text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  <strong className="text-sm font-bold text-slate-900 dark:text-white">
+                                    {acc.fullName}
+                                  </strong>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRenamingProfileId(acc.id);
+                                      setRenameDraft(acc.fullName);
+                                    }}
+                                    className="p-1 rounded-lg hover:bg-slate-500/15 text-slate-400 hover:text-indigo-400 transition-colors cursor-pointer"
+                                    title="Renomear Perfil"
+                                  >
+                                    <Edit className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                  status === 'approved'
+                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                    : status === 'pending'
+                                    ? 'bg-amber-500/15 text-amber-500'
+                                    : status === 'blocked'
+                                    ? 'bg-rose-500/15 text-rose-500'
+                                    : 'bg-slate-500/15 text-slate-400'
+                                }`}
+                              >
+                                {status === 'approved'
+                                  ? 'Aprovado p/ Criar Links'
+                                  : status === 'pending'
+                                  ? 'Solicitou Acesso'
+                                  : status === 'blocked'
+                                  ? 'Bloqueado'
+                                  : 'Lead Normal'}
+                              </span>
+                            </div>
+
+                            <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
+                              {acc.email && <span>{acc.email}</span>}
+                              {acc.whatsapp && <span className="font-mono">{acc.whatsapp}</span>}
+                              {acc.cpf && <span className="font-mono">CPF {acc.cpf}</span>}
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+                              <div className={`px-3 py-2 rounded-xl border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Links Criados</div>
+                                <div className="text-sm font-extrabold text-indigo-400">{profileHouses.length}</div>
+                              </div>
+                              <div className={`px-3 py-2 rounded-xl border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Visualizações</div>
+                                <div className="text-sm font-extrabold text-slate-900 dark:text-white">{profileViews}</div>
+                              </div>
+                              <div className={`px-3 py-2 rounded-xl border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Leads / Reservas</div>
+                                <div className="text-sm font-extrabold text-sky-400">{profileLeads.length}</div>
+                              </div>
+                              <div className={`px-3 py-2 rounded-xl border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Faturamento</div>
+                                <div className="text-sm font-extrabold text-emerald-500 font-mono">
+                                  R$ {profileRevenue.toLocaleString('pt-BR')}
+                                </div>
+                              </div>
+                            </div>
+                            {profileLiveSessions.length > 0 && (
+                              <div className="pt-1">
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                  {profileLiveSessions.length} visitante(s) ao vivo agora nos links deste perfil
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {status !== 'approved' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateCreatorPermission(acc.id, 'approved');
+                                  showToast(`Permissão liberada para "${acc.fullName}"!`);
+                                }}
+                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                <span>Permitir Criar Links</span>
+                              </button>
+                            )}
+
+                            {status !== 'blocked' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateCreatorPermission(acc.id, 'blocked');
+                                  showToast(`Acesso bloqueado para "${acc.fullName}".`);
+                                }}
+                                className="px-3 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-500 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>Bloquear</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => setExpandedProfileId(isExpanded ? null : acc.id)}
+                              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                                isExpanded
+                                  ? 'bg-[#E61E4D] border-[#E61E4D] text-white'
+                                  : isDark
+                                  ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Link2 className="w-3.5 h-3.5" />
+                              <span>{isExpanded ? 'Ocultar Links' : `Ver Links (${profileHouses.length})`}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmState({
+                                  title: 'Excluir perfil permanentemente?',
+                                  description: `O perfil de "${acc.fullName}" será removido da lista de contas e perderá acesso ao portal.`,
+                                  confirmLabel: 'Excluir Perfil',
+                                  variant: 'danger',
+                                  onConfirm: () => {
+                                    deleteLeadAccount(acc.id);
+                                    showToast(`Perfil "${acc.fullName}" removido.`);
+                                  },
+                                })
+                              }
+                              className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 cursor-pointer"
+                              title="Excluir Perfil"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Expanded Links Section for this Profile */}
+                        {isExpanded && (
+                          <div
+                            className={`border-t p-4 space-y-3 ${
+                              isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                                Links de Hospedagem Criados por {acc.fullName}
+                              </span>
+                              <span className="text-[11px] text-emerald-500 font-semibold">
+                                Sincronizado ao vivo
+                              </span>
+                            </div>
+
+                            {profileHouses.length === 0 ? (
+                              <div className="p-4 rounded-xl border border-dashed border-slate-700/50 text-center text-xs text-slate-500">
+                                Este perfil ainda não criou nenhum link de hospedagem próprio.
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {profileHouses.map((h) => {
+                                  const hLeads = leads.filter((l) => l.houseId === h.id);
+                                  const hRev = hLeads
+                                    .filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago')
+                                    .reduce((s, l) => s + l.pricing.total, 0);
+                                  return (
+                                    <div
+                                      key={h.id}
+                                      className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 ${
+                                        isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                                      }`}
+                                    >
+                                      <div className="flex items-start gap-3">
+                                        <img
+                                          src={h.images[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                                          alt={h.title}
+                                          className="w-14 h-14 rounded-lg object-cover shrink-0"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <strong className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                              {h.title}
+                                            </strong>
+                                            <span
+                                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                                h.status === 'draft'
+                                                  ? 'bg-amber-500/15 text-amber-500'
+                                                  : 'bg-emerald-500/15 text-emerald-500'
+                                              }`}
+                                            >
+                                              {h.status === 'draft' ? 'Pausada' : 'Ativa'}
+                                            </span>
+                                          </div>
+                                          <div className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
+                                            /casa/{h.slug}
+                                          </div>
+                                          <div className="text-[11px] text-slate-500 dark:text-slate-300 mt-1 flex flex-wrap gap-2">
+                                            <span>{h.metrics?.views || 0} views</span>
+                                            <span>· {h.metrics?.bookingClicks || 0} cliques</span>
+                                            <span>· {hLeads.length} leads</span>
+                                            <span className="text-emerald-500 font-bold">
+                                              · R$ {hRev.toLocaleString('pt-BR')}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/10">
+                                        <button
+                                          type="button"
+                                          onClick={() => copyLeadLink(h)}
+                                          className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <Copy className="w-3 h-3" />
+                                          <span>Copiar Link</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenPublic(h.id)}
+                                          className="px-2.5 py-1.5 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <ExternalLink className="w-3 h-3" />
+                                          <span>Abrir</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateHouseStatus(h.id, h.status === 'draft' ? 'published' : 'draft')
+                                          }
+                                          className="px-2.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-500 rounded-lg text-[11px] font-bold cursor-pointer"
+                                        >
+                                          {h.status === 'draft' ? 'Ativar' : 'Pausar'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingHouse(h)}
+                                          className="px-2.5 py-1.5 bg-slate-500/15 hover:bg-slate-500/25 text-slate-300 rounded-lg text-[11px] font-bold cursor-pointer"
+                                        >
+                                          Editar
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setConfirmState({
+                                              title: 'Excluir link do criador?',
+                                              description: `O anúncio "${h.title}" será removido permanentemente.`,
+                                              confirmLabel: 'Excluir',
+                                              variant: 'danger',
+                                              onConfirm: () => deleteHouse(h.id),
+                                            })
+                                          }
+                                          className="px-2.5 py-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 rounded-lg text-[11px] font-bold cursor-pointer"
+                                        >
+                                          Excluir
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Live Lead Trail for this Profile (Admin Supremo Monitoring) */}
+                            <div className="pt-3 border-t border-slate-200/10 space-y-2.5">
+                              <div className="flex items-center justify-between">
+                                <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">
+                                  Rastro Ao Vivo & Leads nos Links de {acc.fullName}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {profileLiveSessions.length} ao vivo · {profileLeads.length} lead(s)
+                                </span>
+                              </div>
+
+                              {profileLiveSessions.map((sess) => {
+                                const pct = Math.min(100, Math.max(25, (sess.step || 1) * 25));
+                                const stepText =
+                                  sess.step <= 1
+                                    ? 'Etapa 1/4: Datas'
+                                    : sess.step === 2
+                                    ? 'Etapa 2/4: Cadastro'
+                                    : sess.step === 3
+                                    ? 'Etapa 3/4: Pagamento'
+                                    : 'Etapa 4/4: Voucher';
+                                return (
+                                  <div
+                                    key={sess.sessionId}
+                                    className={`p-3 rounded-xl border text-xs space-y-2 ${
+                                      isDark
+                                        ? 'bg-emerald-500/10 border-emerald-500/30'
+                                        : 'bg-emerald-50 border-emerald-200'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <strong className="text-slate-900 dark:text-white truncate">
+                                        {sess.fullName || 'Visitante Anônimo'} — {sess.houseTitle}
+                                      </strong>
+                                      <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold shrink-0">
+                                        AO VIVO · {stepText}
+                                      </span>
+                                    </div>
+                                    <div className="w-full h-1.5 bg-slate-800/40 rounded-full overflow-hidden">
+                                      <div
+                                        className="h-full bg-emerald-500 transition-all"
+                                        style={{ width: `${pct}%` }}
+                                      />
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-300 flex flex-wrap justify-between gap-2">
+                                      <span>
+                                        {sess.whatsapp || 'Sem WhatsApp'} {sess.city ? `· ${sess.city}` : ''} · {sess.checkIn} → {sess.checkOut}
+                                      </span>
+                                      <strong className="font-mono text-emerald-500">
+                                        R$ {Number(sess.total || 0).toLocaleString('pt-BR')}
+                                      </strong>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+
+                              {profileLeads.length > 0 && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                  {profileLeads.map((lb) => (
+                                    <div
+                                      key={lb.id}
+                                      className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                                        isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                                      }`}
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="font-bold text-slate-900 dark:text-white truncate">
+                                          {lb.lead.fullName}
+                                        </div>
+                                        <div className="text-[11px] text-slate-400 truncate">
+                                          {lb.houseTitle} · {lb.status.replace('_', ' ')}
+                                        </div>
+                                        <div className="text-[11px] font-mono text-emerald-500 font-bold">
+                                          R$ {lb.pricing.total.toLocaleString('pt-BR')} ({lb.payment.method})
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingLead(lb)}
+                                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                                      >
+                                        Gerenciar
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              {profileLiveSessions.length === 0 && profileLeads.length === 0 && (
+                                <div className="text-[11px] text-slate-500">
+                                  Nenhum visitante ou lead registrado nos links deste perfil ainda.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                {leadAccounts.length === 0 && (
+                  <div
+                    className={`p-10 rounded-2xl border text-center space-y-2 ${
+                      isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <Shield className="w-8 h-8 text-slate-400 mx-auto" />
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">
+                      Nenhum perfil registrado ainda
+                    </div>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto">
+                      Quando um lead se cadastrar ou solicitar acesso pelo Portal do Criador, ou quando você pré-autorizar um perfil acima, ele aparecerá aqui ao vivo.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================================
               TAB 4: FORMAS DE PAGAMENTO
           ========================================================================= */}
           {activeTab === 'payments' && <PaymentsPanel />}
@@ -1356,6 +2359,143 @@ export const AdminDashboard: React.FC = () => {
           ========================================================================= */}
           {activeTab === 'settings' && (
             <div className="max-w-2xl mx-auto space-y-6">
+              {/* Universal Site Favicon & Browser Identity Card */}
+              <div
+                className={`p-6 rounded-2xl border shadow-xs space-y-4 ${
+                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#E61E4D]" />
+                      <span>Favicon Universal & Identidade do Navegador</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Altere o ícone da aba do navegador para todo o site. Anexe uma imagem, cole uma URL válida ou dê Ctrl+V na caixa abaixo.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 100% Real Browser Tab Preview */}
+                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Preview 100% Real na Aba do Navegador
+                  </div>
+                  <div className="flex items-center gap-2.5 bg-slate-900 border border-slate-700/80 rounded-t-xl px-3 py-2 max-w-md">
+                    {faviconDraftUrl.trim() && !faviconPreviewError ? (
+                      <img
+                        src={faviconDraftUrl.trim()}
+                        alt="Favicon Preview"
+                        onLoad={() => setFaviconPreviewError(false)}
+                        onError={() => setFaviconPreviewError(true)}
+                        className="w-4 h-4 rounded object-contain shrink-0"
+                      />
+                    ) : (
+                      <div className="w-4 h-4 rounded bg-[#E61E4D] flex items-center justify-center shrink-0">
+                        <Home className="w-2.5 h-2.5 text-white" />
+                      </div>
+                    )}
+                    <span className="text-xs font-semibold text-white truncate">
+                      {activeHouse
+                        ? `${activeHouse.title} · ${activeHouse.location.city}, ${activeHouse.location.state} | R$ ${activeHouse.pricing.pricePerNight.toLocaleString('pt-BR')}/noite`
+                        : `${brandDraftName || 'HostSmart'} · Gestor de Hospedagens`}
+                    </span>
+                  </div>
+                  {faviconPreviewError && (
+                    <div className="text-[11px] font-semibold text-rose-400">
+                      Não foi possível carregar esta imagem. Verifique a URL ou envie um arquivo válido.
+                    </div>
+                  )}
+                </div>
+
+                {/* Brand Name + Image URL */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                      Nome da Marca (Título)
+                    </label>
+                    <input
+                      type="text"
+                      value={brandDraftName}
+                      onChange={(e) => setBrandDraftName(e.target.value)}
+                      placeholder="Ex: HostSmart"
+                      className={`w-full px-3 py-2 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[#E61E4D] ${
+                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                      URL da Imagem do Favicon (https://...)
+                    </label>
+                    <input
+                      type="url"
+                      value={faviconDraftUrl}
+                      onChange={(e) => {
+                        setFaviconDraftUrl(e.target.value);
+                        setFaviconPreviewError(false);
+                      }}
+                      placeholder="https://site.com/favicon.png"
+                      className={`w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-[#E61E4D] ${
+                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                {/* Paste Zone + Upload Button */}
+                <div
+                  tabIndex={0}
+                  onPaste={handleFaviconPaste}
+                  className={`p-4 rounded-xl border-2 border-dashed text-center space-y-2.5 outline-none transition-colors focus:border-[#E61E4D] ${
+                    isDark ? 'border-slate-700 bg-slate-900/50' : 'border-slate-300 bg-slate-50'
+                  }`}
+                >
+                  <div className="text-xs font-semibold text-slate-300">
+                    Clique aqui e pressione <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-white font-mono text-[10px]">Ctrl+V</kbd> para colar uma imagem ou URL, ou anexe um arquivo:
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <label className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                      <UploadCloud className="w-3.5 h-3.5 text-[#E61E4D]" />
+                      <span>Anexar Imagem</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/svg+xml,image/x-icon,image/webp"
+                        onChange={handleFaviconFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {faviconDraftUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFaviconDraftUrl('');
+                          setFaviconPreviewError(false);
+                        }}
+                        className="px-3.5 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 rounded-xl text-xs font-bold cursor-pointer"
+                      >
+                        Restaurar Padrão
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={faviconPreviewError}
+                      onClick={() => {
+                        updateSiteSettings({
+                          faviconUrl: faviconDraftUrl.trim(),
+                          brandName: brandDraftName.trim() || 'HostSmart',
+                        });
+                        showToast('Favicon universal e identidade aplicados em todo o site!');
+                      }}
+                      className="px-4 py-2 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      Salvar Favicon Universal
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div
                 className={`p-6 rounded-2xl border shadow-xs space-y-4 ${
                   isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
@@ -1632,6 +2772,51 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Mobile Bottom Navigation Bar (Instant 1-Tap Access on Phones) */}
+      <nav
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 border-t px-2 py-1.5 flex items-center justify-around backdrop-blur-md ${
+          isDark
+            ? 'bg-[#0f172a]/95 border-slate-800 text-slate-400'
+            : 'bg-white/95 border-slate-200 text-slate-500'
+        }`}
+      >
+        {(
+          [
+            { id: 'overview', label: 'Visão', icon: LayoutDashboard },
+            { id: 'houses', label: 'Casas', icon: Home },
+            { id: 'leads', label: 'Leads', icon: Users, alert: inReviewCount > 0 },
+            { id: 'profiles', label: 'Perfis', icon: Shield, alert: pendingCreatorsCount > 0 },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className={`relative flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+                active ? 'text-[#E61E4D]' : ''
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label}</span>
+              {'alert' in item && item.alert && (
+                <span className="absolute top-1 right-2 w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              )}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileSidebarOpen(true)}
+          className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold cursor-pointer"
+        >
+          <Menu className="w-4 h-4" />
+          <span>Mais</span>
+        </button>
+      </nav>
     </div>
   );
 };

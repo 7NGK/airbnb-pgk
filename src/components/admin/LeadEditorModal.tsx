@@ -196,12 +196,12 @@ export const LeadEditorModal: React.FC<LeadEditorModalProps> = ({
                 value={bookingStatus}
                 onChange={(val) => setBookingStatus(val as BookingStatus)}
                 options={[
-                  { value: 'lead_iniciado', label: '🟡 Lead Iniciado (Dados Preenchidos)' },
-                  { value: 'aguardando_pagamento', label: '🟠 Aguardando Pagamento' },
-                  { value: 'em_analise', label: '🔵 Em Análise de Comprovante' },
-                  { value: 'confirmada', label: '🟢 Confirmada & Aprovada (Voucher Liberado)' },
-                  { value: 'cancelada', label: '🔴 Cancelada' },
-                  { value: 'concluida', label: '⚪ Concluída (Estadia Finalizada)' },
+                  { value: 'lead_iniciado', label: 'Lead Iniciado (Dados Preenchidos)' },
+                  { value: 'aguardando_pagamento', label: 'Aguardando Pagamento' },
+                  { value: 'em_analise', label: 'Em Análise de Comprovante' },
+                  { value: 'confirmada', label: 'Confirmada & Aprovada (Voucher Liberado)' },
+                  { value: 'cancelada', label: 'Cancelada' },
+                  { value: 'concluida', label: 'Concluída (Estadia Finalizada)' },
                 ]}
               />
             </div>
@@ -215,11 +215,11 @@ export const LeadEditorModal: React.FC<LeadEditorModalProps> = ({
                 value={paymentStatus}
                 onChange={(val) => setPaymentStatus(val as PaymentStatus)}
                 options={[
-                  { value: 'pendente', label: '⏳ Pendente' },
-                  { value: 'em_analise', label: '🔍 Em Análise' },
-                  { value: 'pago', label: '✅ Pago e Compensado' },
-                  { value: 'recusado', label: '❌ Recusado' },
-                  { value: 'estornado', label: '↩️ Estornado' },
+                  { value: 'pendente', label: 'Pendente' },
+                  { value: 'em_analise', label: 'Em Análise' },
+                  { value: 'pago', label: 'Pago e Compensado' },
+                  { value: 'recusado', label: 'Recusado' },
+                  { value: 'estornado', label: 'Estornado' },
                 ]}
               />
             </div>
@@ -402,7 +402,8 @@ export const LeadEditorModal: React.FC<LeadEditorModalProps> = ({
                   value={paymentMethod}
                   onChange={(val) => setPaymentMethod(val as PaymentMethod)}
                   options={[
-                    { value: 'uniaopay', label: '⚡ União 7 Pay (PIX Automático)' },
+                    { value: 'uniaopay', label: 'União 7 Pay (PIX Automático)' },
+                    { value: 'elitepay', label: 'Elite PAYbr (PIX Automático)' },
                     { value: 'pix', label: 'PIX (Transferência Instantânea)' },
                     { value: 'cartao', label: 'Cartão de Crédito' },
                     { value: 'transferencia', label: 'Transferência Bancária / TED' },

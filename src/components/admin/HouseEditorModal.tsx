@@ -29,7 +29,7 @@ import {
   fetchAddressByCep,
   searchAddressSuggestions,
 } from '../../services/cepService';
-import { recalculateHouseRatings } from '../../utils/bookingIntelligence';
+import { recalculateHouseRatings, calculateStayPricing } from '../../utils/bookingIntelligence';
 import { HousePublicView } from '../public/HousePublicView';
 import { HouseReviewsView } from '../public/HouseReviewsView';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
@@ -39,12 +39,14 @@ interface HouseEditorModalProps {
   house?: HouseListing | null; // null means create new house
   isOpen: boolean;
   onClose: () => void;
+  creatorProfile?: { id: string; name: string };
 }
 
 export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   house,
   isOpen,
   onClose,
+  creatorProfile,
 }) => {
   const { createHouse, updateHouse } = useApp();
 
@@ -80,6 +82,12 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const [cleaningFee, setCleaningFee] = useState(house?.pricing.cleaningFee || 280);
   const [serviceFeeRate, setServiceFeeRate] = useState(house?.pricing.serviceFeeRate || 0.05);
   const [minNights, setMinNights] = useState(house?.pricing.minNights || 2);
+  const [paymentMode, setPaymentMode] = useState<'full_online' | 'fee_online_rest_at_property'>(
+    house?.pricing.paymentMode || 'full_online'
+  );
+  const [onlineReservationFee, setOnlineReservationFee] = useState<number>(
+    house?.pricing.onlineReservationFee || 0
+  );
 
   // Images
   const [images, setImages] = useState<string[]>(
@@ -310,6 +318,8 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
         serviceFeeRate: Number(serviceFeeRate) || 0,
         currency: 'R$',
         minNights: Number(minNights) || 1,
+        paymentMode,
+        onlineReservationFee: Number(onlineReservationFee) || 0,
       },
       amenities: parsedAmenities,
       houseRules: house?.houseRules || {
@@ -367,6 +377,8 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
     cleaningFee,
     serviceFeeRate,
     minNights,
+    paymentMode,
+    onlineReservationFee,
     amenitiesText,
     address,
     city,
@@ -492,6 +504,8 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
         serviceFeeRate: Number(serviceFeeRate),
         currency: 'R$',
         minNights: Number(minNights),
+        paymentMode,
+        onlineReservationFee: Number(onlineReservationFee) || 0,
       },
       amenities: parsedAmenities,
       houseRules: {
@@ -532,6 +546,8 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
         createdAt: new Date().toISOString(),
         isEncrypted: true,
       },
+      createdByProfileId: creatorProfile?.id || house?.createdByProfileId,
+      createdByName: creatorProfile?.name || house?.createdByName,
     };
 
     if (isEditing && house) {
@@ -798,8 +814,9 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                       checked={isGuestFavorite}
                       onChange={setIsGuestFavorite}
                       label={
-                        <span className="text-xs font-bold text-gray-800 dark:text-slate-200">
-                          🌿 Selo "Preferido dos hóspedes"
+                        <span className="text-xs font-bold text-gray-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>Selo "Preferido dos hóspedes"</span>
                         </span>
                       }
                     />
@@ -1080,6 +1097,108 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                   />
                 </div>
               </div>
+
+              {/* Modo de Cobrança na Página */}
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-800 block">
+                    Modo de Cobrança para o Visitante
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Escolha se o visitante paga o valor total agora pela página ou apenas a taxa online e o restante no hotel/imóvel.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMode('full_online')}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      paymentMode === 'full_online'
+                        ? 'border-[#E61E4D] bg-pink-500/10 ring-2 ring-[#E61E4D]/25'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="text-xs font-bold flex items-center justify-between">
+                      <span>Valor Total pela Página</span>
+                      {paymentMode === 'full_online' && <Check className="w-4 h-4 text-[#E61E4D]" />}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                      Cobra 100% das diárias + taxas online no checkout.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMode('fee_online_rest_at_property')}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      paymentMode === 'fee_online_rest_at_property'
+                        ? 'border-[#E61E4D] bg-pink-500/10 ring-2 ring-[#E61E4D]/25'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="text-xs font-bold flex items-center justify-between">
+                      <span>Apenas Taxa Online + Restante no Local</span>
+                      {paymentMode === 'fee_online_rest_at_property' && <Check className="w-4 h-4 text-[#E61E4D]" />}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                      Cobra apenas a taxa na página; o valor da estadia é pago no hotel/imóvel.
+                    </p>
+                  </button>
+                </div>
+
+                {paymentMode === 'fee_online_rest_at_property' && (
+                  <div className="pt-2 space-y-3 border-t border-slate-200">
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">
+                        Valor Fixo da Taxa Online (R$) — opcional
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="0 (usa Limpeza + Taxa de Serviço automaticamente)"
+                        value={onlineReservationFee}
+                        onChange={(e) => setOnlineReservationFee(Number(e.target.value))}
+                        className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold"
+                      />
+                      <p className="text-[10px] text-slate-400 mt-1">
+                        Deixe 0 para cobrar automaticamente (Taxa de Limpeza + Taxa de Serviço) pela página.
+                      </p>
+                    </div>
+
+                    {(() => {
+                      const sim = calculateStayPricing(
+                        {
+                          pricePerNight: Number(pricePerNight) || 0,
+                          cleaningFee: Number(cleaningFee) || 0,
+                          serviceFeeRate: Number(serviceFeeRate) || 0,
+                          currency: 'R$',
+                          minNights: Number(minNights) || 1,
+                          paymentMode,
+                          onlineReservationFee: Number(onlineReservationFee) || 0,
+                        },
+                        Math.max(3, Number(minNights) || 2)
+                      );
+                      return (
+                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs space-y-1">
+                          <div className="flex justify-between">
+                            <span>Cobrado agora pela página (Taxa):</span>
+                            <strong className="font-mono text-emerald-500">
+                              R$ {sim.amountDueNow.toLocaleString('pt-BR')}
+                            </strong>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Pago no check-in (no hotel/imóvel):</span>
+                            <strong className="font-mono">
+                              R$ {sim.amountDueAtProperty.toLocaleString('pt-BR')}
+                            </strong>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1327,9 +1446,9 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                       value={String(newRating)}
                       onChange={(val) => setNewRating(Number(val))}
                       options={[
-                        { value: '5', label: '★★★★★ (5 estrelas - Excelente)' },
-                        { value: '4', label: '★★★★☆ (4 estrelas - Muito bom)' },
-                        { value: '3', label: '★★★☆☆ (3 estrelas)' },
+                        { value: '5', label: '5 estrelas - Excelente' },
+                        { value: '4', label: '4 estrelas - Muito bom' },
+                        { value: '3', label: '3 estrelas - Bom' },
                       ]}
                     />
                   </div>

@@ -13,6 +13,10 @@ import {
   MessageSquare,
   HelpCircle,
   Sparkles,
+  User,
+  CreditCard,
+  DoorOpen,
+  Plus,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { TelegramSettings } from '../../types';
@@ -36,6 +40,8 @@ export const TelegramPanel: React.FC = () => {
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [newDmChatId, setNewDmChatId] = useState('');
+  const [newDmLabel, setNewDmLabel] = useState('');
 
   const handleSave = () => {
     updateTelegramSettings(settings);
@@ -185,11 +191,94 @@ export const TelegramPanel: React.FC = () => {
               </div>
               <input
                 type="text"
-                placeholder="Ex: 123456789 ou -1001234567890 (para grupos/canais)"
+                placeholder="Ex: 123456789 (DM Admin) ou -1001234567890 (Grupo)"
                 value={settings.chatId}
-                onChange={(e) => setSettings((prev) => ({ ...prev, chatId: e.target.value }))}
+                onChange={(e) => setSettings((prev) => ({ ...prev, chatId: e.target.value.replace(/[^0-9-]/g, '') }))}
                 className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:ring-2 focus:ring-sky-500 outline-none"
               />
+            </div>
+
+            {/* Extra DM Recipients (Admin DM + Specific User IDs) */}
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div>
+                <div className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-sky-500" />
+                  <span>Destinatários de DM Direta (Admin Supremo & Usuários Específicos)</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Adicione seu ID pessoal do Telegram ou de usuários autorizados para o bot enviar mensagens privadas organizadas de cada registro e etapa.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  placeholder="ID Telegram (ex: 519283746)"
+                  value={newDmChatId}
+                  onChange={(e) => setNewDmChatId(e.target.value.replace(/[^0-9-]/g, ''))}
+                  className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <input
+                  type="text"
+                  placeholder="Nome / Rótulo (ex: Admin DM)"
+                  value={newDmLabel}
+                  onChange={(e) => setNewDmLabel(e.target.value)}
+                  className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleanId = newDmChatId.trim();
+                    if (!cleanId) return;
+                    const list = settings.dmRecipients || [];
+                    if (list.some((r) => r.chatId === cleanId)) return;
+                    setSettings((prev) => ({
+                      ...prev,
+                      dmRecipients: [
+                        ...(prev.dmRecipients || []),
+                        {
+                          id: `dm-${Date.now()}`,
+                          chatId: cleanId,
+                          label: newDmLabel.trim() || `Usuário ${cleanId}`,
+                        },
+                      ],
+                    }));
+                    setNewDmChatId('');
+                    setNewDmLabel('');
+                  }}
+                  className="px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Adicionar ID</span>
+                </button>
+              </div>
+
+              {(settings.dmRecipients || []).length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {(settings.dmRecipients || []).map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                    >
+                      <span className="font-bold text-slate-800 dark:text-white">{rec.label}</span>
+                      <span className="font-mono text-[11px] text-sky-500">{rec.chatId}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettings((prev) => ({
+                            ...prev,
+                            dmRecipients: (prev.dmRecipients || []).filter((r) => r.id !== rec.id),
+                          }))
+                        }
+                        className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                        title="Remover destinatário"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Quick Tutorial */}
@@ -225,7 +314,7 @@ export const TelegramPanel: React.FC = () => {
                       events: { ...prev.events, onNewLead: checked },
                     }))
                   }
-                  label={<strong className="text-slate-800 dark:text-slate-100 block">👤 Novo Lead Cadastrado (Etapa 2)</strong>}
+                  label={<strong className="text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-indigo-500" /> Novo Lead Cadastrado (Etapa 2)</strong>}
                   description={
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
                       Notifica com nome, WhatsApp, datas e valor assim que o lead preenche o formulário.
@@ -244,7 +333,7 @@ export const TelegramPanel: React.FC = () => {
                       events: { ...prev.events, onReceiptUploaded: checked },
                     }))
                   }
-                  label={<strong className="text-slate-800 dark:text-slate-100 block">💳 Comprovante de Pagamento Anexado (Etapa 3)</strong>}
+                  label={<strong className="text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><CreditCard className="w-3.5 h-3.5 text-emerald-500" /> Comprovante de Pagamento Anexado (Etapa 3)</strong>}
                   description={
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
                       Alerta urgente com detalhes para você conferir o PIX ou transação no seu banco.
@@ -263,7 +352,7 @@ export const TelegramPanel: React.FC = () => {
                       events: { ...prev.events, onBookingConfirmed: checked },
                     }))
                   }
-                  label={<strong className="text-slate-800 dark:text-slate-100 block">✅ Reserva Confirmada & Aprovada</strong>}
+                  label={<strong className="text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Reserva Confirmada & Aprovada</strong>}
                   description={
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
                       Envia confirmação oficial com a senha da fechadura eletrônica liberada.
@@ -282,7 +371,7 @@ export const TelegramPanel: React.FC = () => {
                       events: { ...prev.events, onCheckInReminder: checked },
                     }))
                   }
-                  label={<strong className="text-slate-800 dark:text-slate-100 block">🚪 Entradas e Saídas (Check-in / Check-out)</strong>}
+                  label={<strong className="text-slate-800 dark:text-slate-100 flex items-center gap-1.5"><DoorOpen className="w-3.5 h-3.5 text-amber-500" /> Entradas e Saídas (Check-in / Check-out)</strong>}
                   description={
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
                       Lembretes diários das casas com chegadas e partidas previstas.

@@ -1,0 +1,73 @@
+import { useEffect } from 'react';
+
+/**
+ * Anti-Copy & Page Shielding Hook for public/created hosting pages.
+ * Blocks right-click context menu, drag-copy of images, unauthorized text copying,
+ * and common view-source / save-page shortcuts while keeping form inputs and
+ * explicit [data-allow-copy="true"] elements fully functional.
+ */
+export function usePageShield(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled || typeof document === 'undefined') return;
+
+    const isEditableOrAllowed = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable) return true;
+      if (target.closest('[data-allow-copy="true"]')) return true;
+      return false;
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      if (!isEditableOrAllowed(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleCopyOrCut = (e: ClipboardEvent) => {
+      if (!isEditableOrAllowed(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleDragStart = (e: DragEvent) => {
+      if (e.target instanceof HTMLImageElement || !isEditableOrAllowed(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      // Block F12, Ctrl+U (view source), Ctrl+S (save page), Ctrl+Shift+I/J/C (devtools)
+      if (
+        e.key === 'F12' ||
+        (ctrlOrMeta && (key === 'u' || key === 's')) ||
+        (ctrlOrMeta && e.shiftKey && (key === 'i' || key === 'j' || key === 'c'))
+      ) {
+        e.preventDefault();
+        return;
+      }
+
+      // Block Ctrl+C outside inputs / allowed copy buttons
+      if (ctrlOrMeta && key === 'c' && !isEditableOrAllowed(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('copy', handleCopyOrCut);
+    document.addEventListener('cut', handleCopyOrCut);
+    document.addEventListener('dragstart', handleDragStart);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('copy', handleCopyOrCut);
+      document.removeEventListener('cut', handleCopyOrCut);
+      document.removeEventListener('dragstart', handleDragStart);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [enabled]);
+}

@@ -9,9 +9,11 @@ import {
   Tag,
   Sparkles,
   CheckCircle2,
+  Star,
 } from 'lucide-react';
 import { HouseListing } from '../../types';
 import { ASSETS } from '../../utils/assets';
+import { usePageShield } from '../../utils/pageShield';
 
 interface HouseReviewsViewProps {
   house: HouseListing;
@@ -25,6 +27,7 @@ export const HouseReviewsView: React.FC<HouseReviewsViewProps> = ({
   isInsideFrame = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  usePageShield(true);
   const [sortBy, setSortBy] = useState<'recentes' | 'melhores' | 'antigos'>('recentes');
   const [showSortDropdown, setShowSortDropdown] = useState(false);
   const stripRef = React.useRef<HTMLDivElement>(null);
@@ -407,8 +410,10 @@ export const HouseReviewsView: React.FC<HouseReviewsViewProps> = ({
 
                   {/* Rating Stars + Time Ago */}
                   <div className="flex items-center gap-1.5 text-[12px] text-gray-800 font-medium">
-                    <div className="flex items-center gap-0.5 text-xs text-gray-900">
-                      {'★'.repeat(rev.rating)}
+                    <div className="flex items-center gap-0.5 text-gray-900">
+                      {Array.from({ length: rev.rating }).map((_, idx) => (
+                        <Star key={idx} className="w-3 h-3 fill-gray-900 text-gray-900" />
+                      ))}
                     </div>
                     <span className="text-gray-400">·</span>
                     <span className="text-gray-600">{rev.dateText}</span>

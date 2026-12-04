@@ -16,11 +16,13 @@ import {
   Clock,
   Check,
   Info,
+  Star,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { HouseListing } from '../../types';
 import { ASSETS } from '../../utils/assets';
-import { findNextAvailableDates, formatShortDateRange } from '../../utils/bookingIntelligence';
+import { calculateStayPricing, findNextAvailableDates, formatShortDateRange } from '../../utils/bookingIntelligence';
+import { usePageShield } from '../../utils/pageShield';
 
 interface HousePublicViewProps {
   house: HouseListing;
@@ -40,6 +42,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   isPreview = false,
 }) => {
   const { recordHouseView, recordBookingClick, leads, currentLeadAccount } = useApp();
+  usePageShield(!isPreview);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [isLiked, setIsLiked] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
@@ -75,15 +78,15 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
     detailsStripRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
   };
 
-  // Automatically record view count on mount (only for real public visits, never editor previews)
+  // Automatically record view count on mount (only for real public visits, never editor/iPhone previews)
   useEffect(() => {
-    if (house?.id && !isPreview) {
+    if (house?.id && !isPreview && !isInsideFrame) {
       recordHouseView(house.id);
     }
-  }, [house?.id, isPreview, recordHouseView]);
+  }, [house?.id, isPreview, isInsideFrame, recordHouseView]);
 
   const handleBookingClick = () => {
-    if (house?.id && !isPreview) {
+    if (house?.id && !isPreview && !isInsideFrame) {
       recordBookingClick(house.id);
     }
     onOpenBooking();
@@ -152,10 +155,8 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   const sampleNights = Math.max(3, house.pricing.minNights || 2);
   const nextAvailable = findNextAvailableDates(house.id, leads, sampleNights);
   const sampleDateLabel = formatShortDateRange(nextAvailable.checkIn, nextAvailable.checkOut);
-  const sampleSubtotal = house.pricing.pricePerNight * sampleNights;
-  const sampleCleaning = house.pricing.cleaningFee;
-  const sampleService = Math.round(sampleSubtotal * house.pricing.serviceFeeRate);
-  const sampleTotal = sampleSubtotal + sampleCleaning + sampleService;
+  const samplePricing = calculateStayPricing(house.pricing, sampleNights);
+  const sampleTotal = samplePricing.amountDueNow;
 
   const totalReviews = house.reviews && house.reviews.length > 0 ? house.reviews.length : house.reviewsCount;
 
@@ -184,7 +185,11 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
         }`}
       >
         {/* Top Image Carousel Area (Real Scroll-Snap Swipe + Mouse Drag + Arrows) */}
-        <div className="relative w-full aspect-[4/3] bg-neutral-900 overflow-hidden shrink-0">
+        <div
+          className={`relative w-full bg-neutral-900 overflow-hidden shrink-0 ${
+            isInsideFrame ? 'aspect-[4/3]' : 'aspect-[4/3] md:aspect-[16/9]'
+          }`}
+        >
           <div
             ref={carouselRef}
             onScroll={handleCarouselScroll}
@@ -304,8 +309,9 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                   Olá, {currentLeadAccount.fullName.split(' ')[0]} · Auto-login ativo
                 </span>
               </div>
-              <span className="text-[11px] font-semibold text-emerald-700 shrink-0">
-                Dados salvos ✓
+              <span className="text-[11px] font-semibold text-emerald-700 shrink-0 inline-flex items-center gap-1">
+                <span>Dados salvos</span>
+                <Check className="w-3.5 h-3.5" />
               </span>
             </button>
           )}
@@ -337,8 +343,10 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               <div className="text-[19px] font-bold text-gray-900 leading-none">
                 {house.rating.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              <div className="flex items-center justify-center gap-0.5 mt-1 text-[9px] text-gray-900">
-                {'★★★★★'}
+              <div className="flex items-center justify-center gap-0.5 mt-1 text-gray-900">
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <Star key={i} className="w-2.5 h-2.5 fill-gray-900 text-gray-900" />
+                ))}
               </div>
             </button>
 
@@ -436,8 +444,8 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                 referrerPolicy="no-referrer"
               />
               {house.host.isSuperhost && (
-                <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#E61E4D] text-white flex items-center justify-center text-[10px] shadow-sm ring-2 ring-white">
-                  ★
+                <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#E61E4D] text-white flex items-center justify-center shadow-sm ring-2 ring-white">
+                  <Star className="w-3 h-3 fill-white text-white" />
                 </div>
               )}
             </div>
@@ -653,7 +661,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
         className={
           isInsideFrame
             ? 'shrink-0 w-full bg-white border-t border-gray-200/90 px-5 py-3.5 flex items-center justify-between z-30 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]'
-            : 'fixed bottom-0 left-0 right-0 sm:max-w-md sm:mx-auto w-full bg-white border-t border-gray-200/90 px-5 py-3.5 flex items-center justify-between z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]'
+            : 'fixed bottom-0 left-0 right-0 sm:max-w-xl md:max-w-2xl lg:max-w-3xl sm:mx-auto w-full bg-white border-t border-gray-200/90 px-4 sm:px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-3 z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]'
         }
       >
         {/* Left Side: Price + Total + Underlined Dates */}
@@ -662,7 +670,9 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
             R${sampleTotal.toLocaleString('pt-BR')}
           </div>
           <div className="text-[11px] text-gray-500 mt-0.5">
-            Total (sem impostos)
+            {samplePricing.paymentMode === 'fee_online_rest_at_property'
+              ? `Taxa agora · R$ ${samplePricing.amountDueAtProperty.toLocaleString('pt-BR')} no local`
+              : 'Total (sem impostos)'}
           </div>
           <button
             type="button"

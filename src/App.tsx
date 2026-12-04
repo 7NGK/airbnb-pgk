@@ -4,6 +4,7 @@ import { AdminDashboard } from './components/admin/AdminDashboard';
 import { HousePublicView } from './components/public/HousePublicView';
 import { HouseReviewsView } from './components/public/HouseReviewsView';
 import { BookingFlowModal } from './components/public/BookingFlowModal';
+import { CreatorPortal } from './components/public/CreatorPortal';
 import { IPhoneDeviceFrame } from './components/preview/IPhoneDeviceFrame';
 import { CustomSelect } from './components/ui/CustomSelect';
 import { verifyHouseAccessKey } from './utils/security';
@@ -16,6 +17,7 @@ function AppContent() {
     setSelectedHouseId,
     activeView,
     setActiveView,
+    siteSettings,
   } = useApp();
 
   const [isBookingOpen, setIsBookingOpen] = useState(false);
@@ -27,6 +29,33 @@ function AppContent() {
   // Active selected house
   const selectedHouse = houses.find((h) => h.id === selectedHouseId) || houses[0];
 
+  // Intelligent Synchronized Browser Page Title per View & Created House
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const brand = siteSettings.brandName?.trim() || 'HostSmart';
+    let nextTitle = `${brand} · Gestor de Hospedagens & Reservas`;
+
+    if (activeView === 'admin_dashboard') {
+      nextTitle = `Admin Supremo · ${brand}`;
+    } else if (activeView === 'creator_portal') {
+      nextTitle = `Portal do Criador · ${brand}`;
+    } else if (activeView === 'public_view' || activeView === 'device_preview' || activeView === 'reviews_view') {
+      if (blockedSlugMessage) {
+        nextTitle = `Página Protegida · ${brand}`;
+      } else if (selectedHouse) {
+        if (showingReviews || activeView === 'reviews_view') {
+          nextTitle = `Avaliações (${selectedHouse.rating.toFixed(2).replace('.', ',')}) · ${selectedHouse.title} — ${selectedHouse.location.city}`;
+        } else {
+          nextTitle = `${selectedHouse.title} · ${selectedHouse.location.city}, ${selectedHouse.location.state} | R$ ${selectedHouse.pricing.pricePerNight.toLocaleString('pt-BR')}/noite`;
+        }
+      }
+    }
+
+    document.title = nextTitle;
+    const ogTitle = document.querySelector("meta[property='og:title']");
+    if (ogTitle) ogTitle.setAttribute('content', nextTitle);
+  }, [activeView, showingReviews, blockedSlugMessage, selectedHouse, siteSettings.brandName]);
+
   // Sync URL path (/casa/<slug>) and query params (?casa=<slug>&k=<sig>) once on mount
   useEffect(() => {
     if (hasSyncedInitialUrl.current) return;
@@ -37,10 +66,13 @@ function AppContent() {
     const slugParam = pathMatch ? decodeURIComponent(pathMatch[1]) : params.get('casa');
     const keyParam = params.get('k');
     const viewParam = params.get('view');
+    const portalParam = params.get('portal');
     const tabParam = params.get('tab');
     const adminParam = params.get('admin');
 
-    if (slugParam) {
+    if (portalParam === 'criador' || viewParam === 'creator_portal') {
+      setActiveView('creator_portal');
+    } else if (slugParam) {
       const match = houses.find((h) => h.slug === slugParam);
       if (!match) {
         setBlockedSlugMessage('Este link exclusivo não existe ou foi removido pelo anfitrião.');
@@ -80,28 +112,32 @@ function AppContent() {
       {/* 1. ADMIN DASHBOARD VIEW */}
       {activeView === 'admin_dashboard' && <AdminDashboard />}
 
+      {/* 1.5. CREATOR PORTAL VIEW (SHIELDED PERMISSION SYSTEM) */}
+      {activeView === 'creator_portal' && <CreatorPortal />}
+
       {/* 2. DEVICE PREVIEW (IPHONE FRAME IDÊNTICO À IMAGEM) */}
       {activeView === 'device_preview' && (
-        <div className="min-h-screen bg-slate-900 flex flex-col">
-          {/* Top Return Bar */}
-          <div className="bg-slate-950/80 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between text-white shrink-0 z-50">
+        <div className="min-h-[100dvh] bg-slate-900 flex flex-col overflow-x-hidden">
+          {/* Top Return Bar (Responsive on Mobile & Desktop) */}
+          <div className="bg-slate-950/90 backdrop-blur-md border-b border-slate-800 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-white shrink-0 z-50">
             <button
               onClick={() => {
                 setShowingReviews(false);
                 setActiveView('admin_dashboard');
               }}
-              className="px-3.5 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Voltar ao Painel Admin</span>
+              <span className="sm:hidden">Voltar</span>
+              <span className="hidden sm:inline">Voltar ao Painel Admin</span>
             </button>
 
             {/* House & Screen Switcher */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-1 sm:flex-initial min-w-0 justify-end sm:justify-center">
               <span className="text-xs text-slate-400 hidden sm:inline">Imóvel:</span>
               <CustomSelect
                 size="sm"
-                className="w-56"
+                className="w-full max-w-[180px] sm:max-w-none sm:w-56"
                 value={selectedHouseId}
                 onChange={(val) => {
                   setSelectedHouseId(val);
@@ -116,25 +152,26 @@ function AppContent() {
 
               <button
                 onClick={() => setShowingReviews(!showingReviews)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
                   showingReviews
                     ? 'bg-amber-500 text-white font-bold'
                     : 'bg-white/10 hover:bg-white/20 text-slate-300'
                 }`}
-                title="Alternar entre Anúncio e Avaliações (Imagem 3)"
+                title="Alternar entre Anúncio e Avaliações"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
-                <span>{showingReviews ? 'Ver Anúncio' : 'Ver Avaliações (Img 3)'}</span>
+                <span className="hidden sm:inline">{showingReviews ? 'Ver Anúncio' : 'Ver Avaliações'}</span>
+              </button>
+
+              <button
+                onClick={() => setActiveView('public_view')}
+                className="px-2.5 sm:px-3 py-1.5 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                title="Ver Tela Cheia"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Ver Tela Cheia</span>
               </button>
             </div>
-
-            <button
-              onClick={() => setActiveView('public_view')}
-              className="px-3 py-1.5 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Ver Tela Cheia</span>
-            </button>
           </div>
 
           {/* Frame Container */}
@@ -190,6 +227,17 @@ function AppContent() {
               <button
                 onClick={() => {
                   setShowingReviews(false);
+                  setActiveView('creator_portal');
+                }}
+                className="flex items-center gap-1 hover:text-emerald-400 transition-colors px-1.5 py-0.5 cursor-pointer"
+                title="Abrir Portal do Criador"
+              >
+                <span>Criador</span>
+              </button>
+              <div className="w-px h-3 bg-white/20" />
+              <button
+                onClick={() => {
+                  setShowingReviews(false);
                   setActiveView('admin_dashboard');
                 }}
                 className="flex items-center gap-1 hover:text-pink-400 transition-colors px-1.5 py-0.5 font-bold cursor-pointer"
@@ -201,8 +249,8 @@ function AppContent() {
             </div>
           )}
 
-          {/* Mobile Container (Full-width on Android/iOS, centered max-w-md on desktop) */}
-          <div className="w-full sm:max-w-md min-h-[100dvh] relative bg-white shadow-2xl sm:border-x sm:border-gray-200/80 overflow-x-hidden">
+          {/* Mobile & Desktop Responsive Container (Full-width on mobile, modern centered card on tablet/desktop) */}
+          <div className="w-full sm:max-w-xl md:max-w-2xl lg:max-w-3xl min-h-[100dvh] lg:min-h-[calc(100dvh-2.5rem)] lg:my-5 lg:rounded-3xl relative bg-white shadow-2xl sm:border sm:border-gray-200/80 overflow-x-hidden">
             {blockedSlugMessage ? (
               <div className="min-h-screen flex flex-col items-center justify-center p-8 text-center bg-slate-950 text-white space-y-4">
                 <div className="w-16 h-16 rounded-2xl bg-[#E61E4D]/15 border border-[#E61E4D]/30 flex items-center justify-center text-[#E61E4D]">
