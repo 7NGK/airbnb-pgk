@@ -106,6 +106,7 @@ interface AppContextType {
     lastHouseSlug?: string;
     bookingId?: string;
     referredByCode?: string;
+    skipSessionSwitch?: boolean;
   }) => LeadAccount;
   recognizeLeadAccount: (query: { cpf?: string; email?: string; whatsapp?: string }) => LeadAccount | null;
   logoutLeadAccount: () => void;
@@ -504,9 +505,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     broadcastChange(STORAGE_KEYS.LEAD_ACCOUNTS, leadAccounts);
   }, [leadAccounts, broadcastChange]);
 
-  // Vercel Cloud Sync: pull on mount & every 15s + debounced push on state change
+  // Vercel Cloud Sync: pull on mount & every 8s + debounced push on state change
   const hasPulledCloudRef = useRef(false);
   const cloudPushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingAuthoritativeRef = useRef<{
+    houses?: boolean;
+    leads?: boolean;
+    leadAccounts?: boolean;
+  }>({});
+
+  const mergeCollectionByUpdatedAt = <T extends Record<string, any>>(
+    local: T[],
+    remote: T[],
+    keyField: string
+  ): T[] => {
+    const map = new Map<string, T>();
+    for (const item of remote) {
+      const k = String(item?.[keyField] || '');
+      if (k) map.set(k, item);
+    }
+    for (const item of local) {
+      const k = String(item?.[keyField] || '');
+      if (!k) continue;
+      const existing = map.get(k);
+      if (!existing) {
+        map.set(k, item);
+        continue;
+      }
+      const localTs = new Date(item.updatedAt || item.createdAt || 0).getTime() || 0;
+      const remoteTs = new Date(existing.updatedAt || existing.createdAt || 0).getTime() || 0;
+      if (localTs > remoteTs) {
+        map.set(k, item);
+      }
+    }
+    return Array.from(map.values());
+  };
 
   useEffect(() => {
     let active = true;
@@ -523,22 +556,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const store = json.store;
         isApplyingRemoteSync.current = true;
         try {
-          if (Array.isArray(store.houses)) {
+          if (Array.isArray(store.houses) && !pendingAuthoritativeRef.current.houses) {
             const LEGACY_DEMO_IDS = new Set(['casa-yucca-oasis', 'casa-buzios-infinita']);
-            setHouses(
-              (store.houses as HouseListing[])
-                .filter((h): h is HouseListing => Boolean(h && typeof h === 'object' && h.id && !LEGACY_DEMO_IDS.has(h.id)))
-                .map(normalizeHouseAssets)
-            );
+            const remoteHouses = (store.houses as HouseListing[])
+              .filter((h): h is HouseListing => Boolean(h && typeof h === 'object' && h.id && !LEGACY_DEMO_IDS.has(h.id)))
+              .map(normalizeHouseAssets);
+            setHouses((prev) => mergeCollectionByUpdatedAt(prev, remoteHouses, 'id'));
           }
-          if (Array.isArray(store.leads)) {
-            setLeads((store.leads as LeadBooking[]).map(normalizeLeadAssets));
+          if (Array.isArray(store.leads) && !pendingAuthoritativeRef.current.leads) {
+            const remoteLeads = (store.leads as LeadBooking[]).map(normalizeLeadAssets);
+            setLeads((prev) => mergeCollectionByUpdatedAt(prev, remoteLeads, 'id'));
           }
-          if (Array.isArray(store.leadAccounts)) {
-            setLeadAccounts(store.leadAccounts as LeadAccount[]);
+          if (Array.isArray(store.leadAccounts) && !pendingAuthoritativeRef.current.leadAccounts) {
+            const remoteAccounts = store.leadAccounts as LeadAccount[];
+            setLeadAccounts((prev) => mergeCollectionByUpdatedAt(prev, remoteAccounts, 'id'));
           }
           if (Array.isArray(store.liveLeadSessions)) {
-            setLiveLeadSessions(store.liveLeadSessions as LiveLeadSession[]);
+            const remoteSessions = store.liveLeadSessions as LiveLeadSession[];
+            setLiveLeadSessions((prev) => mergeCollectionByUpdatedAt(prev, remoteSessions, 'sessionId'));
           }
           if (store.paymentSettings) {
             const remotePay = store.paymentSettings as PaymentSettings;
@@ -604,6 +639,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     cloudPushTimerRef.current = setTimeout(async () => {
       try {
+        const authFlags = { ...pendingAuthoritativeRef.current };
         const res = await fetch('/api/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -616,11 +652,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             telegramSettings,
             siteSettings,
             notificationLogs,
+            authoritativeHouses: Boolean(authFlags.houses),
+            authoritativeLeads: Boolean(authFlags.leads),
+            authoritativeAccounts: Boolean(authFlags.leadAccounts),
           }),
         });
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (data?.ok) {
+            if (authFlags.houses) pendingAuthoritativeRef.current.houses = false;
+            if (authFlags.leads) pendingAuthoritativeRef.current.leads = false;
+            if (authFlags.leadAccounts) pendingAuthoritativeRef.current.leadAccounts = false;
             setCloudSyncStatus(data.persistent ? 'cloud_kv' : 'cloud_memory');
           }
         }
@@ -902,6 +944,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteHouse = (id: string) => {
+    pendingAuthoritativeRef.current.houses = true;
     setHouses((prev) => {
       const remaining = prev.filter((h) => h.id !== id);
       if (selectedHouseId === id && remaining.length > 0) {
@@ -949,11 +992,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLeads((prev) => [newBooking, ...prev]);
     setActiveBookingId(id);
 
-    // Automatically create/sync Lead Account + Auto-Login session
+    // Automatically create/sync Lead Account (do not hijack active Creator/Gestor session)
+    const isCreatorSession = Boolean(
+      currentLeadAccount &&
+        (currentLeadAccount.creatorStatus === 'approved' || currentLeadAccount.creatorStatus === 'pending')
+    );
     upsertLeadAccount({
       ...data.lead,
       lastHouseSlug: data.houseSlug,
       bookingId: id,
+      skipSessionSwitch: isCreatorSession,
     });
 
     if (options?.triggerTelegram !== false && telegramSettings.enabled && telegramSettings.events.onNewLead) {
@@ -1013,6 +1061,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteLeadBooking = (id: string) => {
+    pendingAuthoritativeRef.current.leads = true;
     setLeads((prev) => prev.filter((l) => l.id !== id));
     if (activeBookingId === id) setActiveBookingId(null);
   };
@@ -1215,6 +1264,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       lastHouseSlug?: string;
       bookingId?: string;
       referredByCode?: string;
+      skipSessionSwitch?: boolean;
     }): LeadAccount => {
       const now = new Date().toISOString();
       const normCpf = data.cpf.replace(/\D/g, '');
@@ -1291,7 +1341,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
 
       setLeadAccounts((prev) => [account, ...prev.filter((a) => a.id !== account.id)]);
-      persistLeadSession(account);
+      if (!data.skipSessionSwitch) {
+        persistLeadSession(account);
+      }
       return account;
     },
     [leadAccounts]
@@ -1560,8 +1612,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const deleteLeadAccount = useCallback((profileId: string) => {
+    pendingAuthoritativeRef.current.leadAccounts = true;
     setLeadAccounts((prev) => prev.filter((a) => a.id !== profileId));
-    setCurrentLeadAccount((curr) => (curr?.id === profileId ? null : curr));
+    setCurrentLeadAccount((curr) => {
+      if (curr?.id === profileId) {
+        try {
+          localStorage.removeItem(STORAGE_KEYS.LEAD_SESSION);
+        } catch {
+          // ignore
+        }
+        return null;
+      }
+      return curr;
+    });
   }, []);
 
   const resetToInitialData = () => {
@@ -1634,6 +1697,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       broadcastChange(STORAGE_KEYS.PAYMENTS, paymentSettings);
       broadcastChange(STORAGE_KEYS.TELEGRAM, telegramSettings);
 
+      const authFlags = { ...pendingAuthoritativeRef.current };
       const res = await fetch('/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1646,9 +1710,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           telegramSettings,
           siteSettings,
           notificationLogs,
+          authoritativeHouses: Boolean(authFlags.houses),
+          authoritativeLeads: Boolean(authFlags.leads),
+          authoritativeAccounts: Boolean(authFlags.leadAccounts),
         }),
       });
       if (res.ok) {
+        if (authFlags.houses) pendingAuthoritativeRef.current.houses = false;
+        if (authFlags.leads) pendingAuthoritativeRef.current.leads = false;
+        if (authFlags.leadAccounts) pendingAuthoritativeRef.current.leadAccounts = false;
         const data = await res.json();
         const isPersistent = Boolean(data.persistent);
         setCloudSyncStatus(isPersistent ? 'cloud_kv' : 'cloud_memory');
