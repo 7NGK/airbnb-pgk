@@ -119,8 +119,9 @@ interface AppContextType {
       canApproveUsers?: boolean;
       approvedByProfileId?: string;
       approvedByName?: string;
-      affiliateCommissionRate?: number;
-      networkCommissionRate?: number;
+      referredByProfileId?: string;
+      referredByName?: string;
+      referredByCode?: string;
     }
   ) => void;
   updateCreatorRoleAndAffiliate: (
@@ -1391,8 +1392,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canApproveUsers?: boolean;
         approvedByProfileId?: string;
         approvedByName?: string;
-        affiliateCommissionRate?: number;
-        networkCommissionRate?: number;
+        referredByProfileId?: string;
+        referredByName?: string;
+        referredByCode?: string;
       }
     ) => {
       const now = new Date().toISOString();
@@ -1416,17 +1418,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             canApproveUsers: nextCanApprove,
             approvedByProfileId: options?.approvedByProfileId ?? acc.approvedByProfileId,
             approvedByName: options?.approvedByName ?? acc.approvedByName,
+            referredByProfileId: options?.referredByProfileId ?? acc.referredByProfileId,
+            referredByName: options?.referredByName ?? acc.referredByName,
+            referredByCode: options?.referredByCode ?? acc.referredByCode,
             affiliateCode: nextAffiliateCode,
-            affiliateCommissionRate:
-              options?.affiliateCommissionRate ??
-              acc.affiliateCommissionRate ??
-              siteSettings.defaultAffiliateCommissionPercent ??
-              10,
-            networkCommissionRate:
-              options?.networkCommissionRate ??
-              acc.networkCommissionRate ??
-              siteSettings.defaultNetworkOverridePercent ??
-              5,
             creatorApprovedAt: status === 'approved' ? now : acc.creatorApprovedAt,
             creatorNotes: notes !== undefined ? notes : acc.creatorNotes,
             updatedAt: now,
@@ -1436,7 +1431,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         })
       );
     },
-    [buildUniqueAffiliateCode, siteSettings.defaultAffiliateCommissionPercent, siteSettings.defaultNetworkOverridePercent]
+    [buildUniqueAffiliateCode]
   );
 
   const updateCreatorRoleAndAffiliate = useCallback(
@@ -1528,6 +1523,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canApproveUsers: false,
         approvedByProfileId: manager.id,
         approvedByName: manager.fullName,
+        ...(decision === 'approved'
+          ? {
+              referredByProfileId: target.referredByProfileId || manager.id,
+              referredByName: target.referredByName || manager.fullName,
+              referredByCode: target.referredByCode || manager.affiliateCode,
+            }
+          : {}),
       });
       return {
         ok: true,

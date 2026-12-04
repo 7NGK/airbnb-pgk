@@ -91,7 +91,6 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     removeLiveLeadSession,
     syncNow,
     leadAccounts,
-    siteSettings,
     currentLeadAccount,
     recognizeLeadAccount,
     logoutLeadAccount,
@@ -715,13 +714,6 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
               (a) => a.creatorStatus === 'approved' && a.affiliateCode?.toUpperCase() === storedRefCode
             )
           : undefined;
-        const affRate = matchedAffiliate
-          ? matchedAffiliate.affiliateCommissionRate ?? siteSettings.defaultAffiliateCommissionPercent ?? 10
-          : undefined;
-        const affAmount =
-          matchedAffiliate && affRate !== undefined
-            ? Number(((grandTotal * affRate) / 100).toFixed(2))
-            : undefined;
 
         const newBooking = await createLeadBooking(
           {
@@ -736,8 +728,6 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                   affiliateProfileId: matchedAffiliate.id,
                   affiliateCode: matchedAffiliate.affiliateCode,
                   affiliateName: matchedAffiliate.fullName,
-                  affiliateCommissionRate: affRate,
-                  affiliateCommissionAmount: affAmount,
                 }
               : {}),
             lead: {

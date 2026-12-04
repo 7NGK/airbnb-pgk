@@ -30,7 +30,6 @@ import {
   Share2,
   Users,
   Ban,
-  Percent,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { HouseListing } from '../../types';
@@ -47,7 +46,6 @@ export const CreatorPortal: React.FC = () => {
     leads,
     liveLeadSessions,
     leadAccounts,
-    siteSettings,
     currentLeadAccount,
     upsertLeadAccount,
     logoutLeadAccount,
@@ -201,31 +199,17 @@ export const CreatorPortal: React.FC = () => {
       (currentLeadAccount.canApproveUsers || currentLeadAccount.creatorRole === 'manager')
   );
   const myAffiliateCode = currentLeadAccount?.affiliateCode || '';
-  const myDirectRate =
-    currentLeadAccount?.affiliateCommissionRate ?? siteSettings.defaultAffiliateCommissionPercent ?? 10;
-  const myNetworkRate =
-    currentLeadAccount?.networkCommissionRate ?? siteSettings.defaultNetworkOverridePercent ?? 5;
 
   const myNetworkUsers = currentLeadAccount
     ? leadAccounts.filter((a) => a.referredByProfileId === currentLeadAccount.id)
     : [];
   const myNetworkIds = new Set(myNetworkUsers.map((u) => u.id));
-  const myNetworkHouseIds = new Set(
-    houses.filter((h) => h.createdByProfileId && myNetworkIds.has(h.createdByProfileId)).map((h) => h.id)
-  );
+  const myNetworkHouses = houses.filter((h) => h.createdByProfileId && myNetworkIds.has(h.createdByProfileId));
+  const myNetworkHouseIds = new Set(myNetworkHouses.map((h) => h.id));
   const confirmedBookings = leads.filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago');
-  const myDirectAffBookings = currentLeadAccount
-    ? confirmedBookings.filter((l) => l.affiliateProfileId === currentLeadAccount.id)
-    : [];
-  const myDirectAffCommission = myDirectAffBookings.reduce(
-    (sum, l) => sum + (l.affiliateCommissionAmount ?? (l.pricing.total * myDirectRate) / 100),
-    0
-  );
   const myNetworkRevenue = confirmedBookings
     .filter((l) => myNetworkHouseIds.has(l.houseId))
     .reduce((sum, l) => sum + l.pricing.total, 0);
-  const myNetworkCommission = (myNetworkRevenue * myNetworkRate) / 100;
-  const myTotalAffCommission = myDirectAffCommission + myNetworkCommission;
 
   const pendingApprovals = leadAccounts.filter((a) => a.creatorStatus === 'pending');
   const manageableUsers = currentLeadAccount
@@ -643,7 +627,7 @@ export const CreatorPortal: React.FC = () => {
                 }`}
               >
                 <Share2 className="w-4 h-4" />
-                <span>Afiliados & Rede</span>
+                <span>Rede & Referências</span>
                 {myNetworkUsers.length > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-purple-400/20 text-purple-200 text-[10px] font-extrabold">
                     {myNetworkUsers.length}
@@ -1050,19 +1034,17 @@ export const CreatorPortal: React.FC = () => {
               </div>
             ) : creatorTab === 'affiliates' ? (
               <div className="space-y-5">
-                {/* Affiliate Invite & Commission Banner */}
+                {/* Network & Reference Invite Banner */}
                 <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-4">
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="space-y-1">
                       <h3 className="text-base font-extrabold text-white flex items-center gap-2">
                         <Share2 className="w-4 h-4 text-purple-400" />
-                        Seu Sistema de Afiliados & Rede Inteligente
+                        Minha Rede & Usuários de Referência
                       </h3>
                       <p className="text-xs text-slate-400">
-                        Convide novos criadores para sua rede ou divulgue qualquer imóvel com seu código{' '}
-                        <strong className="text-purple-300 font-mono">{myAffiliateCode || 'GERANDO...'}</strong> e ganhe{' '}
-                        <strong className="text-emerald-400">{myDirectRate}%</strong> por reserva indicada e{' '}
-                        <strong className="text-indigo-400">{myNetworkRate}%</strong> de bônus sobre os imóveis da sua rede.
+                        Compartilhe seu link de convite com código{' '}
+                        <strong className="text-purple-300 font-mono">{myAffiliateCode || 'GERANDO...'}</strong> ou aceite solicitações de acesso (quando Gestor). Todos os usuários vinculados ficam marcados como sua <strong className="text-white">referência</strong>.
                       </p>
                     </div>
                     {myAffiliateCode && (
@@ -1073,7 +1055,7 @@ export const CreatorPortal: React.FC = () => {
                           const inviteUrl = `${window.location.origin}/?portal=criador&ref=${encodeURIComponent(myAffiliateCode)}`;
                           navigator.clipboard?.writeText(inviteUrl);
                           setCopiedId('aff-invite');
-                          showToast('Link de convite de afiliado copiado!');
+                          showToast('Link de convite de referência copiado!');
                           setTimeout(() => setCopiedId(null), 2200);
                         }}
                         className="px-4 py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 text-white rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 cursor-pointer"
@@ -1084,15 +1066,21 @@ export const CreatorPortal: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Affiliate KPIs */}
+                  {/* Network KPIs (sem comissão) */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
                     <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
-                      <div className="text-[10px] font-bold uppercase text-slate-400">Indicados na Rede</div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Usuários de Referência</div>
                       <div className="text-xl font-extrabold text-purple-400 mt-0.5">{myNetworkUsers.length}</div>
                     </div>
                     <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
-                      <div className="text-[10px] font-bold uppercase text-slate-400">Reservas Indicadas</div>
-                      <div className="text-xl font-extrabold text-sky-400 mt-0.5">{myDirectAffBookings.length}</div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Referências Ativas</div>
+                      <div className="text-xl font-extrabold text-emerald-400 mt-0.5">
+                        {myNetworkUsers.filter((u) => u.creatorStatus === 'approved').length}
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Links da Rede</div>
+                      <div className="text-xl font-extrabold text-indigo-400 mt-0.5">{myNetworkHouses.length}</div>
                     </div>
                     <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
                       <div className="text-[10px] font-bold uppercase text-slate-400">Volume da Rede</div>
@@ -1100,70 +1088,6 @@ export const CreatorPortal: React.FC = () => {
                         R$ {myNetworkRevenue.toLocaleString('pt-BR')}
                       </div>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
-                      <div className="text-[10px] font-bold uppercase text-slate-400">Comissão Acumulada</div>
-                      <div className="text-xl font-extrabold text-emerald-400 font-mono mt-0.5">
-                        R$ {Math.round(myTotalAffCommission).toLocaleString('pt-BR')}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Promote Any Published House as Affiliate */}
-                <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                    <Percent className="w-4 h-4 text-[#E61E4D]" />
-                    Links de Divulgação para Reservas ({myDirectRate}% comissão)
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {houses
-                      .filter((h) => h.status !== 'draft')
-                      .map((h) => {
-                        const basePath = buildHouseLeadPath(h);
-                        const sep = basePath.includes('?') ? '&' : '?';
-                        const affUrl = `${window.location.origin}${basePath}${sep}aff=${encodeURIComponent(myAffiliateCode)}`;
-                        return (
-                          <div
-                            key={h.id}
-                            className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-3"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <img
-                                src={h.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
-                                alt={h.title}
-                                className="w-12 h-12 rounded-lg object-cover shrink-0"
-                              />
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-white truncate">{h.title}</div>
-                                <div className="text-[11px] text-slate-400">
-                                  R$ {h.pricing.pricePerNight.toLocaleString('pt-BR')}/noite ·{' '}
-                                  <span className="text-emerald-400 font-semibold">
-                                    ~R$ {Math.round((h.pricing.pricePerNight * myDirectRate) / 100)}/noite
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              data-allow-copy="true"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(affUrl);
-                                setCopiedId(`aff-house-${h.id}`);
-                                showToast(`Link de afiliado de "${h.title}" copiado!`);
-                                setTimeout(() => setCopiedId(null), 2000);
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center gap-1.5 shrink-0 cursor-pointer"
-                            >
-                              {copiedId === `aff-house-${h.id}` ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5 text-[#E61E4D]" />
-                              )}
-                              <span>{copiedId === `aff-house-${h.id}` ? 'Copiado' : 'Copiar'}</span>
-                            </button>
-                          </div>
-                        );
-                      })}
                   </div>
                 </div>
 
@@ -1171,11 +1095,11 @@ export const CreatorPortal: React.FC = () => {
                 <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                     <Users className="w-4 h-4 text-purple-400" />
-                    Minha Rede de Criadores Indicados ({myNetworkUsers.length})
+                    Usuários Marcados como Sua Referência ({myNetworkUsers.length})
                   </h4>
                   {myNetworkUsers.length === 0 ? (
                     <div className="p-6 rounded-xl border border-dashed border-slate-800 text-center text-xs text-slate-500">
-                      Nenhum criador entrou pelo seu link de convite ainda. Compartilhe seu link acima para montar sua equipe!
+                      Nenhum usuário vinculado à sua referência ainda. Compartilhe seu link acima ou aprove solicitações na aba Equipe!
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -1203,7 +1127,7 @@ export const CreatorPortal: React.FC = () => {
                                 </span>
                               )}
                               <div>
-                                <div className="text-xs font-bold text-white flex items-center gap-2">
+                                <div className="text-xs font-bold text-white flex flex-wrap items-center gap-2">
                                   <span>{u.fullName}</span>
                                   <span
                                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
@@ -1220,16 +1144,13 @@ export const CreatorPortal: React.FC = () => {
                                       ? 'Pendente'
                                       : 'Bloqueado'}
                                   </span>
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-300">
+                                    Referência de {currentLeadAccount?.fullName}
+                                  </span>
                                 </div>
                                 <div className="text-[11px] text-slate-400">
-                                  {uHouses.length} link(s) · Faturamento: R$ {uRev.toLocaleString('pt-BR')}
+                                  {uHouses.length} link(s) criados · Faturamento: R$ {uRev.toLocaleString('pt-BR')}
                                 </div>
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-[10px] uppercase font-bold text-slate-400">Seu Bônus ({myNetworkRate}%)</div>
-                              <div className="text-sm font-extrabold font-mono text-emerald-400">
-                                R$ {Math.round((uRev * myNetworkRate) / 100).toLocaleString('pt-BR')}
                               </div>
                             </div>
                           </div>
@@ -1318,7 +1239,7 @@ export const CreatorPortal: React.FC = () => {
                                   onClick={() =>
                                     setTeamConfirm({
                                       title: 'Aprovar usuário para criar links?',
-                                      description: `"${u.fullName}" receberá permissão para criar links de hospedagem e um código próprio de afiliado.`,
+                                      description: `"${u.fullName}" receberá permissão para criar links de hospedagem e ficará marcado como usuário de referência de "${currentLeadAccount?.fullName}".`,
                                       confirmLabel: 'Aprovar Usuário',
                                       variant: 'brand',
                                       onConfirm: () => {
@@ -1450,7 +1371,7 @@ export const CreatorPortal: React.FC = () => {
             }`}
           >
             <Share2 className="w-4 h-4" />
-            <span>Afiliados</span>
+            <span>Referências</span>
           </button>
           {isManager && (
             <button

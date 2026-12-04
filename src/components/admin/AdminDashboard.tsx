@@ -39,8 +39,6 @@ import {
   UserCheck,
   Ban,
   Award,
-  Percent,
-  Share2,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { BookingStatus, CreatorPermissionStatus, HouseListing, LeadBooking } from '../../types';
@@ -211,18 +209,6 @@ export const AdminDashboard: React.FC = () => {
   const [newProfileError, setNewProfileError] = useState('');
   const [renamingProfileId, setRenamingProfileId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
-  const [editingAffiliateId, setEditingAffiliateId] = useState<string | null>(null);
-  const [affiliateDraft, setAffiliateDraft] = useState<{
-    affiliateCode: string;
-    affiliateCommissionRate: string;
-    networkCommissionRate: string;
-  }>({ affiliateCode: '', affiliateCommissionRate: '10', networkCommissionRate: '5' });
-  const [globalAffDirect, setGlobalAffDirect] = useState<string>(
-    String(siteSettings.defaultAffiliateCommissionPercent ?? 10)
-  );
-  const [globalAffNetwork, setGlobalAffNetwork] = useState<string>(
-    String(siteSettings.defaultNetworkOverridePercent ?? 5)
-  );
   const [copiedPortalLink, setCopiedPortalLink] = useState(false);
   const [isSyncingManual, setIsSyncingManual] = useState(false);
   const [realTestStatus, setRealTestStatus] = useState<{
@@ -1670,104 +1656,10 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 </div>
                 <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'}`}>
-                  <div className="text-[11px] font-bold uppercase text-indigo-400">Comissões Afiliados</div>
-                  <div className="text-2xl font-extrabold mt-1 text-slate-900 dark:text-white font-mono">
-                    {(() => {
-                      const confirmed = leads.filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago');
-                      const directTotal = confirmed.reduce((s, l) => s + (l.affiliateCommissionAmount || 0), 0);
-                      const netTotal = leadAccounts.reduce((sum, acc) => {
-                        const rate = acc.networkCommissionRate ?? siteSettings.defaultNetworkOverridePercent ?? 5;
-                        const downlineIds = new Set(
-                          leadAccounts.filter((d) => d.referredByProfileId === acc.id).map((d) => d.id)
-                        );
-                        if (downlineIds.size === 0) return sum;
-                        const downHouseIds = new Set(
-                          houses.filter((h) => h.createdByProfileId && downlineIds.has(h.createdByProfileId)).map((h) => h.id)
-                        );
-                        const rev = confirmed
-                          .filter((l) => downHouseIds.has(l.houseId))
-                          .reduce((rs, l) => rs + l.pricing.total, 0);
-                        return sum + (rev * rate) / 100;
-                      }, 0);
-                      return `R$ ${Math.round(directTotal + netTotal).toLocaleString('pt-BR')}`;
-                    })()}
+                  <div className="text-[11px] font-bold uppercase text-indigo-400">Links de Criadores</div>
+                  <div className="text-2xl font-extrabold mt-1 text-slate-900 dark:text-white">
+                    {houses.filter((h) => Boolean(h.createdByProfileId)).length}
                   </div>
-                </div>
-              </div>
-
-              {/* Global Affiliate Commission Defaults */}
-              <div
-                className={`p-4 sm:p-5 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                  isDark ? 'bg-[#131c2e] border-slate-800' : 'bg-white border-slate-200'
-                }`}
-              >
-                <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <Share2 className="w-4 h-4 text-[#E61E4D]" />
-                    Regras Globais do Sistema de Afiliados & Cargos
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Defina as comissões padrão para reservas indicadas e sobre a rede de criadores convidados. Você pode personalizar por usuário abaixo.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-end gap-3 shrink-0">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                      Comissão Direta (%)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={50}
-                      step={0.5}
-                      value={globalAffDirect}
-                      onChange={(e) => setGlobalAffDirect(e.target.value)}
-                      className={`w-24 px-3 py-1.5 rounded-xl border text-xs font-bold outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                      }`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                      Bônus de Rede (%)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={30}
-                      step={0.5}
-                      value={globalAffNetwork}
-                      onChange={(e) => setGlobalAffNetwork(e.target.value)}
-                      className={`w-24 px-3 py-1.5 rounded-xl border text-xs font-bold outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                        isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                      }`}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const dRate = Math.max(0, Math.min(50, Number(globalAffDirect) || 0));
-                      const nRate = Math.max(0, Math.min(30, Number(globalAffNetwork) || 0));
-                      setConfirmState({
-                        title: 'Salvar regras globais de afiliados?',
-                        description: `A comissão direta padrão será ${dRate}% e o bônus sobre a rede será ${nRate}% para novos afiliados.`,
-                        confirmLabel: 'Salvar Regras',
-                        variant: 'brand',
-                        onConfirm: () => {
-                          updateSiteSettings({
-                            ...siteSettings,
-                            defaultAffiliateCommissionPercent: dRate,
-                            defaultNetworkOverridePercent: nRate,
-                          });
-                          setConfirmState(null);
-                          showToast('Regras globais de afiliados atualizadas!');
-                        },
-                      });
-                    }}
-                    className="px-4 py-2 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold cursor-pointer"
-                  >
-                    Salvar Regras
-                  </button>
                 </div>
               </div>
 
@@ -2029,21 +1921,7 @@ export const AdminDashboard: React.FC = () => {
                       .reduce((sum, l) => sum + l.pricing.total, 0);
                     const profileViews = profileHouses.reduce((sum, h) => sum + (h.metrics?.views || 0), 0);
                     const referredUsers = leadAccounts.filter((u) => u.referredByProfileId === acc.id);
-                    const referredIds = new Set(referredUsers.map((u) => u.id));
-                    const referredHouseIds = new Set(
-                      houses.filter((h) => h.createdByProfileId && referredIds.has(h.createdByProfileId)).map((h) => h.id)
-                    );
-                    const confirmedAll = leads.filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago');
-                    const directAffCommission = confirmedAll
-                      .filter((l) => l.affiliateProfileId === acc.id)
-                      .reduce((sum, l) => sum + (l.affiliateCommissionAmount || 0), 0);
-                    const networkRev = confirmedAll
-                      .filter((l) => referredHouseIds.has(l.houseId))
-                      .reduce((sum, l) => sum + l.pricing.total, 0);
-                    const netRate = acc.networkCommissionRate ?? siteSettings.defaultNetworkOverridePercent ?? 5;
-                    const totalAffCommission = directAffCommission + (networkRev * netRate) / 100;
                     const isExpanded = expandedProfileId === acc.id;
-                    const isEditingAff = editingAffiliateId === acc.id;
 
                     return (
                       <div
@@ -2164,13 +2042,13 @@ export const AdminDashboard: React.FC = () => {
                               {acc.email && !acc.email.endsWith('@acesso.local') && <span>{acc.email}</span>}
                               {acc.whatsapp && <span className="font-mono">{acc.whatsapp}</span>}
                               {acc.referredByName && (
-                                <span className="text-indigo-400 font-semibold">
-                                  Indicado por {acc.referredByName}
+                                <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 font-bold text-[10px]">
+                                  Referência do Gestor: {acc.referredByName}
                                 </span>
                               )}
                               {acc.approvedByName && (
                                 <span className="text-emerald-400/90">
-                                  Aprovado por {acc.approvedByName}
+                                  Aceito por {acc.approvedByName}
                                 </span>
                               )}
                               {(() => {
@@ -2185,7 +2063,7 @@ export const AdminDashboard: React.FC = () => {
                               })()}
                             </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-2">
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2">
                               <div className={`px-3 py-2 rounded-xl border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                                 <div className="text-[10px] font-bold uppercase text-slate-400">Links Criados</div>
                                 <div className="text-sm font-extrabold text-indigo-400">{profileHouses.length}</div>
@@ -2205,14 +2083,8 @@ export const AdminDashboard: React.FC = () => {
                                 </div>
                               </div>
                               <div className={`px-3 py-2 rounded-xl border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                                <div className="text-[10px] font-bold uppercase text-slate-400">Rede Indicados</div>
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Referências</div>
                                 <div className="text-sm font-extrabold text-purple-400">{referredUsers.length}</div>
-                              </div>
-                              <div className={`px-3 py-2 rounded-xl border ${isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                                <div className="text-[10px] font-bold uppercase text-slate-400">Comissão Afiliado</div>
-                                <div className="text-sm font-extrabold text-amber-400 font-mono">
-                                  R$ {Math.round(totalAffCommission).toLocaleString('pt-BR')}
-                                </div>
                               </div>
                             </div>
                             {profileLiveSessions.length > 0 && (
@@ -2288,36 +2160,6 @@ export const AdminDashboard: React.FC = () => {
                               </button>
                             )}
 
-                            {status === 'approved' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (isEditingAff) {
-                                    setEditingAffiliateId(null);
-                                  } else {
-                                    setEditingAffiliateId(acc.id);
-                                    setAffiliateDraft({
-                                      affiliateCode: acc.affiliateCode || '',
-                                      affiliateCommissionRate: String(
-                                        acc.affiliateCommissionRate ?? siteSettings.defaultAffiliateCommissionPercent ?? 10
-                                      ),
-                                      networkCommissionRate: String(
-                                        acc.networkCommissionRate ?? siteSettings.defaultNetworkOverridePercent ?? 5
-                                      ),
-                                    });
-                                  }
-                                }}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                                  isEditingAff
-                                    ? 'bg-purple-600 text-white'
-                                    : 'bg-purple-500/15 hover:bg-purple-500/25 text-purple-400'
-                                }`}
-                              >
-                                <Percent className="w-3.5 h-3.5" />
-                                <span>Afiliado</span>
-                              </button>
-                            )}
-
                             {status !== 'blocked' && (
                               <button
                                 type="button"
@@ -2376,109 +2218,6 @@ export const AdminDashboard: React.FC = () => {
                             </button>
                           </div>
                         </div>
-
-                        {/* Inline Affiliate Config Editor */}
-                        {isEditingAff && (
-                          <div
-                            className={`border-t p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3 ${
-                              isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'
-                            }`}
-                          >
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
-                              <div>
-                                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                                  Código de Afiliado
-                                </label>
-                                <input
-                                  type="text"
-                                  value={affiliateDraft.affiliateCode}
-                                  onChange={(e) =>
-                                    setAffiliateDraft((p) => ({
-                                      ...p,
-                                      affiliateCode: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
-                                    }))
-                                  }
-                                  className={`w-full px-3 py-1.5 rounded-xl border text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-                                  }`}
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                                  Comissão Direta (%)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={50}
-                                  step={0.5}
-                                  value={affiliateDraft.affiliateCommissionRate}
-                                  onChange={(e) =>
-                                    setAffiliateDraft((p) => ({ ...p, affiliateCommissionRate: e.target.value }))
-                                  }
-                                  className={`w-full px-3 py-1.5 rounded-xl border text-xs font-bold outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-                                  }`}
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                                  Bônus de Rede (%)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={30}
-                                  step={0.5}
-                                  value={affiliateDraft.networkCommissionRate}
-                                  onChange={(e) =>
-                                    setAffiliateDraft((p) => ({ ...p, networkCommissionRate: e.target.value }))
-                                  }
-                                  className={`w-full px-3 py-1.5 rounded-xl border text-xs font-bold outline-none focus:ring-2 focus:ring-[#E61E4D] ${
-                                    isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-                                  }`}
-                                />
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setEditingAffiliateId(null)}
-                                className="px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer"
-                              >
-                                Cancelar
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setConfirmState({
-                                    title: 'Salvar configuração de afiliado?',
-                                    description: `Aplicar código "${affiliateDraft.affiliateCode}" (${affiliateDraft.affiliateCommissionRate}% direto / ${affiliateDraft.networkCommissionRate}% rede) para "${acc.fullName}".`,
-                                    confirmLabel: 'Confirmar Alteração',
-                                    variant: 'brand',
-                                    onConfirm: () => {
-                                      const res = updateCreatorRoleAndAffiliate(acc.id, {
-                                        affiliateCode: affiliateDraft.affiliateCode,
-                                        affiliateCommissionRate: Number(affiliateDraft.affiliateCommissionRate) || 0,
-                                        networkCommissionRate: Number(affiliateDraft.networkCommissionRate) || 0,
-                                      });
-                                      setConfirmState(null);
-                                      if (!res.ok) {
-                                        showToast(res.message || 'Erro ao atualizar afiliado.');
-                                        return;
-                                      }
-                                      setEditingAffiliateId(null);
-                                      showToast(`Configuração de afiliado salva para "${acc.fullName}"!`);
-                                    },
-                                  })
-                                }
-                                className="px-4 py-1.5 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold cursor-pointer"
-                              >
-                                Salvar
-                              </button>
-                            </div>
-                          </div>
-                        )}
 
                         {/* Expanded Links Section for this Profile */}
                         {isExpanded && (
