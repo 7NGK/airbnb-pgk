@@ -67,6 +67,14 @@ function AppContent() {
     if (hasSyncedInitialUrl.current) return;
 
     const params = new URLSearchParams(window.location.search);
+    const refParam = (params.get('ref') || params.get('aff') || '').trim().toUpperCase();
+    if (refParam) {
+      try {
+        sessionStorage.setItem('hospedapro_ref_code', refParam);
+      } catch {
+        // ignore
+      }
+    }
     const pathMatch = window.location.pathname.match(/^\/(?:rooms|casa)\/([^/]+)\/?$/);
     const routeParam = pathMatch
       ? decodeURIComponent(pathMatch[1])

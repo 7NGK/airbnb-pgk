@@ -15,6 +15,7 @@ import {
 } from '../services/telegramService';
 import {
   CreatorPermissionStatus,
+  CreatorRole,
   HouseListing,
   HouseReview,
   LeadAccount,
@@ -104,11 +105,40 @@ interface AppContextType {
     state?: string;
     lastHouseSlug?: string;
     bookingId?: string;
+    referredByCode?: string;
   }) => LeadAccount;
   recognizeLeadAccount: (query: { cpf?: string; email?: string; whatsapp?: string }) => LeadAccount | null;
   logoutLeadAccount: () => void;
-  requestCreatorAccess: (profileId: string) => void;
-  updateCreatorPermission: (profileId: string, status: CreatorPermissionStatus, notes?: string) => void;
+  requestCreatorAccess: (profileId: string, referredByCode?: string) => void;
+  updateCreatorPermission: (
+    profileId: string,
+    status: CreatorPermissionStatus,
+    notes?: string,
+    options?: {
+      role?: CreatorRole;
+      canApproveUsers?: boolean;
+      approvedByProfileId?: string;
+      approvedByName?: string;
+      affiliateCommissionRate?: number;
+      networkCommissionRate?: number;
+    }
+  ) => void;
+  updateCreatorRoleAndAffiliate: (
+    profileId: string,
+    config: {
+      creatorRole?: CreatorRole;
+      canApproveUsers?: boolean;
+      affiliateCode?: string;
+      affiliateCommissionRate?: number;
+      networkCommissionRate?: number;
+    }
+  ) => { ok: boolean; message?: string };
+  approveUserByManager: (
+    managerId: string,
+    targetId: string,
+    decision: 'approved' | 'blocked',
+    notes?: string
+  ) => { ok: boolean; message: string };
   renameLeadAccount: (profileId: string, newFullName: string) => void;
   deleteLeadAccount: (profileId: string) => void;
 
@@ -1124,6 +1154,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // Keep active lead/creator session 100% synchronized when leadAccounts updates from cloud sync or admin actions
+  useEffect(() => {
+    if (!currentLeadAccount) return;
+    const latest = leadAccounts.find((a) => a.id === currentLeadAccount.id);
+    if (!latest) return;
+    if (
+      latest.updatedAt !== currentLeadAccount.updatedAt ||
+      latest.creatorStatus !== currentLeadAccount.creatorStatus ||
+      latest.creatorRole !== currentLeadAccount.creatorRole ||
+      latest.canApproveUsers !== currentLeadAccount.canApproveUsers ||
+      latest.affiliateCode !== currentLeadAccount.affiliateCode ||
+      latest.affiliateCommissionRate !== currentLeadAccount.affiliateCommissionRate ||
+      latest.networkCommissionRate !== currentLeadAccount.networkCommissionRate
+    ) {
+      setCurrentLeadAccount(latest);
+    }
+  }, [leadAccounts, currentLeadAccount]);
+
+  const buildUniqueAffiliateCode = useCallback(
+    (fullName: string, accounts: LeadAccount[], excludeId?: string): string => {
+      const prefix =
+        fullName
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-zA-Z]/g, '')
+          .toUpperCase()
+          .slice(0, 5) || 'AFIL';
+      const used = new Set(
+        accounts
+          .filter((a) => a.id !== excludeId && a.affiliateCode)
+          .map((a) => String(a.affiliateCode).toUpperCase())
+      );
+      for (let i = 0; i < 20; i++) {
+        const suffix = Math.random().toString(36).replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4).padEnd(4, 'X');
+        const candidate = `${prefix}-${suffix}`;
+        if (!used.has(candidate)) return candidate;
+      }
+      return `${prefix}-${Date.now().toString(36).toUpperCase().slice(-4)}`;
+    },
+    []
+  );
+
   const upsertLeadAccount = useCallback(
     (data: {
       id?: string;
@@ -1141,6 +1213,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       state?: string;
       lastHouseSlug?: string;
       bookingId?: string;
+      referredByCode?: string;
     }): LeadAccount => {
       const now = new Date().toISOString();
       const normCpf = data.cpf.replace(/\D/g, '');
@@ -1154,6 +1227,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           (normEmail && a.email.trim().toLowerCase() === normEmail) ||
           (normWa && a.whatsapp.replace(/\D/g, '') === normWa)
       );
+
+      const cleanRefCode = (data.referredByCode || '').trim().toUpperCase();
+      const sponsor =
+        cleanRefCode && !existing?.referredByProfileId
+          ? leadAccounts.find(
+              (a) =>
+                a.id !== existing?.id &&
+                a.creatorStatus === 'approved' &&
+                a.affiliateCode?.toUpperCase() === cleanRefCode
+            )
+          : undefined;
 
       const account: LeadAccount = existing
         ? {
@@ -1171,6 +1255,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             city: data.city?.trim() || existing.city,
             state: data.state?.trim() || existing.state,
             lastHouseSlug: data.lastHouseSlug || existing.lastHouseSlug,
+            referredByProfileId: existing.referredByProfileId || sponsor?.id,
+            referredByCode: existing.referredByCode || sponsor?.affiliateCode,
+            referredByName: existing.referredByName || sponsor?.fullName,
             bookingIds: data.bookingId
               ? Array.from(new Set([data.bookingId, ...existing.bookingIds]))
               : existing.bookingIds,
@@ -1192,6 +1279,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             city: data.city?.trim(),
             state: data.state?.trim(),
             lastHouseSlug: data.lastHouseSlug,
+            referredByProfileId: sponsor?.id,
+            referredByCode: sponsor?.affiliateCode,
+            referredByName: sponsor?.fullName,
             bookingIds: data.bookingId ? [data.bookingId] : [],
             autoLoginToken: `hs_lead_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
             createdAt: now,
@@ -1258,33 +1348,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
-  const requestCreatorAccess = useCallback((profileId: string) => {
-    const now = new Date().toISOString();
-    setLeadAccounts((prev) =>
-      prev.map((acc) => {
-        if (acc.id !== profileId) return acc;
-        if (acc.creatorStatus === 'approved' || acc.creatorStatus === 'blocked') return acc;
-        const updated: LeadAccount = {
-          ...acc,
-          creatorStatus: 'pending',
-          creatorRequestedAt: now,
-          updatedAt: now,
-        };
-        setCurrentLeadAccount((curr) => (curr?.id === profileId ? updated : curr));
-        return updated;
-      })
-    );
-  }, []);
+  const requestCreatorAccess = useCallback(
+    (profileId: string, referredByCode?: string) => {
+      const now = new Date().toISOString();
+      const cleanRef = (referredByCode || '').trim().toUpperCase();
+      setLeadAccounts((prev) => {
+        const sponsor = cleanRef
+          ? prev.find(
+              (a) =>
+                a.id !== profileId &&
+                a.creatorStatus === 'approved' &&
+                a.affiliateCode?.toUpperCase() === cleanRef
+            )
+          : undefined;
+        return prev.map((acc) => {
+          if (acc.id !== profileId) return acc;
+          if (acc.creatorStatus === 'approved' || acc.creatorStatus === 'blocked') return acc;
+          const updated: LeadAccount = {
+            ...acc,
+            creatorStatus: 'pending',
+            creatorRequestedAt: now,
+            referredByProfileId: acc.referredByProfileId || sponsor?.id,
+            referredByCode: acc.referredByCode || sponsor?.affiliateCode,
+            referredByName: acc.referredByName || sponsor?.fullName,
+            updatedAt: now,
+          };
+          setCurrentLeadAccount((curr) => (curr?.id === profileId ? updated : curr));
+          return updated;
+        });
+      });
+    },
+    []
+  );
 
   const updateCreatorPermission = useCallback(
-    (profileId: string, status: CreatorPermissionStatus, notes?: string) => {
+    (
+      profileId: string,
+      status: CreatorPermissionStatus,
+      notes?: string,
+      options?: {
+        role?: CreatorRole;
+        canApproveUsers?: boolean;
+        approvedByProfileId?: string;
+        approvedByName?: string;
+        affiliateCommissionRate?: number;
+        networkCommissionRate?: number;
+      }
+    ) => {
       const now = new Date().toISOString();
       setLeadAccounts((prev) =>
         prev.map((acc) => {
           if (acc.id !== profileId) return acc;
+          const nextRole: CreatorRole =
+            options?.role ?? (status === 'blocked' ? 'creator' : acc.creatorRole ?? 'creator');
+          const nextCanApprove =
+            status === 'blocked'
+              ? false
+              : options?.canApproveUsers ?? (nextRole === 'manager' ? true : acc.canApproveUsers ?? false);
+          const nextAffiliateCode =
+            status === 'approved'
+              ? acc.affiliateCode || buildUniqueAffiliateCode(acc.fullName, prev, acc.id)
+              : acc.affiliateCode;
           const updated: LeadAccount = {
             ...acc,
             creatorStatus: status,
+            creatorRole: nextRole,
+            canApproveUsers: nextCanApprove,
+            approvedByProfileId: options?.approvedByProfileId ?? acc.approvedByProfileId,
+            approvedByName: options?.approvedByName ?? acc.approvedByName,
+            affiliateCode: nextAffiliateCode,
+            affiliateCommissionRate:
+              options?.affiliateCommissionRate ??
+              acc.affiliateCommissionRate ??
+              siteSettings.defaultAffiliateCommissionPercent ??
+              10,
+            networkCommissionRate:
+              options?.networkCommissionRate ??
+              acc.networkCommissionRate ??
+              siteSettings.defaultNetworkOverridePercent ??
+              5,
             creatorApprovedAt: status === 'approved' ? now : acc.creatorApprovedAt,
             creatorNotes: notes !== undefined ? notes : acc.creatorNotes,
             updatedAt: now,
@@ -1294,7 +1436,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         })
       );
     },
-    []
+    [buildUniqueAffiliateCode, siteSettings.defaultAffiliateCommissionPercent, siteSettings.defaultNetworkOverridePercent]
+  );
+
+  const updateCreatorRoleAndAffiliate = useCallback(
+    (
+      profileId: string,
+      config: {
+        creatorRole?: CreatorRole;
+        canApproveUsers?: boolean;
+        affiliateCode?: string;
+        affiliateCommissionRate?: number;
+        networkCommissionRate?: number;
+      }
+    ): { ok: boolean; message?: string } => {
+      const cleanCode = config.affiliateCode !== undefined
+        ? config.affiliateCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+        : undefined;
+
+      if (cleanCode !== undefined && cleanCode.length < 3) {
+        return { ok: false, message: 'O código de afiliado deve ter pelo menos 3 caracteres.' };
+      }
+
+      if (cleanCode) {
+        const collision = leadAccounts.find(
+          (a) => a.id !== profileId && a.affiliateCode?.toUpperCase() === cleanCode
+        );
+        if (collision) {
+          return { ok: false, message: `O código "${cleanCode}" já está em uso por ${collision.fullName}.` };
+        }
+      }
+
+      const now = new Date().toISOString();
+      setLeadAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id !== profileId) return acc;
+          const nextRole = config.creatorRole ?? acc.creatorRole ?? 'creator';
+          const nextCanApprove =
+            config.canApproveUsers !== undefined
+              ? config.canApproveUsers
+              : nextRole === 'manager'
+              ? true
+              : false;
+          const updated: LeadAccount = {
+            ...acc,
+            creatorRole: nextRole,
+            canApproveUsers: nextCanApprove,
+            affiliateCode: cleanCode || acc.affiliateCode || buildUniqueAffiliateCode(acc.fullName, prev, acc.id),
+            affiliateCommissionRate:
+              config.affiliateCommissionRate !== undefined
+                ? Math.max(0, Math.min(50, config.affiliateCommissionRate))
+                : acc.affiliateCommissionRate ?? siteSettings.defaultAffiliateCommissionPercent ?? 10,
+            networkCommissionRate:
+              config.networkCommissionRate !== undefined
+                ? Math.max(0, Math.min(30, config.networkCommissionRate))
+                : acc.networkCommissionRate ?? siteSettings.defaultNetworkOverridePercent ?? 5,
+            updatedAt: now,
+          };
+          setCurrentLeadAccount((curr) => (curr?.id === profileId ? updated : curr));
+          return updated;
+        })
+      );
+      return { ok: true };
+    },
+    [leadAccounts, buildUniqueAffiliateCode, siteSettings.defaultAffiliateCommissionPercent, siteSettings.defaultNetworkOverridePercent]
+  );
+
+  const approveUserByManager = useCallback(
+    (
+      managerId: string,
+      targetId: string,
+      decision: 'approved' | 'blocked',
+      notes?: string
+    ): { ok: boolean; message: string } => {
+      const manager = leadAccounts.find((a) => a.id === managerId);
+      if (!manager || manager.creatorStatus !== 'approved' || (!manager.canApproveUsers && manager.creatorRole !== 'manager')) {
+        return { ok: false, message: 'Seu perfil não possui cargo autorizado para aprovar ou bloquear usuários.' };
+      }
+      if (managerId === targetId) {
+        return { ok: false, message: 'Você não pode alterar a própria permissão.' };
+      }
+      const target = leadAccounts.find((a) => a.id === targetId);
+      if (!target) {
+        return { ok: false, message: 'Usuário não encontrado.' };
+      }
+      if (target.canApproveUsers || target.creatorRole === 'manager') {
+        return { ok: false, message: 'Apenas o Admin Supremo pode alterar outro Gestor.' };
+      }
+      updateCreatorPermission(targetId, decision, notes, {
+        role: 'creator',
+        canApproveUsers: false,
+        approvedByProfileId: manager.id,
+        approvedByName: manager.fullName,
+      });
+      return {
+        ok: true,
+        message:
+          decision === 'approved'
+            ? `Acesso liberado para "${target.fullName}" por ${manager.fullName}!`
+            : `Acesso bloqueado para "${target.fullName}".`,
+      };
+    },
+    [leadAccounts, updateCreatorPermission]
   );
 
   const renameLeadAccount = useCallback((profileId: string, newFullName: string) => {
@@ -1461,6 +1704,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         logoutLeadAccount,
         requestCreatorAccess,
         updateCreatorPermission,
+        updateCreatorRoleAndAffiliate,
+        approveUserByManager,
         renameLeadAccount,
         deleteLeadAccount,
         theme,

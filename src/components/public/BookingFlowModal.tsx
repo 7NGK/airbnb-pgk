@@ -90,6 +90,8 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     upsertLiveLeadSession,
     removeLiveLeadSession,
     syncNow,
+    leadAccounts,
+    siteSettings,
     currentLeadAccount,
     recognizeLeadAccount,
     logoutLeadAccount,
@@ -698,6 +700,29 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
 
     try {
       if (!bookingId) {
+        const storedRefCode = (() => {
+          try {
+            const urlParams = new URLSearchParams(window.location.search);
+            return (urlParams.get('aff') || urlParams.get('ref') || sessionStorage.getItem('hospedapro_ref_code') || '')
+              .trim()
+              .toUpperCase();
+          } catch {
+            return '';
+          }
+        })();
+        const matchedAffiliate = storedRefCode
+          ? leadAccounts.find(
+              (a) => a.creatorStatus === 'approved' && a.affiliateCode?.toUpperCase() === storedRefCode
+            )
+          : undefined;
+        const affRate = matchedAffiliate
+          ? matchedAffiliate.affiliateCommissionRate ?? siteSettings.defaultAffiliateCommissionPercent ?? 10
+          : undefined;
+        const affAmount =
+          matchedAffiliate && affRate !== undefined
+            ? Number(((grandTotal * affRate) / 100).toFixed(2))
+            : undefined;
+
         const newBooking = await createLeadBooking(
           {
             houseId: house.id,
@@ -706,6 +731,15 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             houseCoverImage: house?.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER,
             status: 'aguardando_pagamento',
             paymentStatus: 'pendente',
+            ...(matchedAffiliate
+              ? {
+                  affiliateProfileId: matchedAffiliate.id,
+                  affiliateCode: matchedAffiliate.affiliateCode,
+                  affiliateName: matchedAffiliate.fullName,
+                  affiliateCommissionRate: affRate,
+                  affiliateCommissionAmount: affAmount,
+                }
+              : {}),
             lead: {
               fullName: fullName.trim(),
               cpf: cpf.trim(),

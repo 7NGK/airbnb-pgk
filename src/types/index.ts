@@ -17,6 +17,7 @@ export type PaymentMethod = 'pix' | 'uniaopay' | 'elitepay' | 'syncpay' | 'carta
 export type PixGatewayId = 'uniaopay' | 'elitepay' | 'syncpay';
 
 export type CreatorPermissionStatus = 'none' | 'pending' | 'approved' | 'blocked';
+export type CreatorRole = 'creator' | 'manager';
 
 export interface HouseReview {
   id: string;
@@ -203,6 +204,11 @@ export interface LeadBooking {
     uniaoPayPixCode?: string;
     uniaoPayQrBase64?: string;
   };
+  affiliateProfileId?: string;
+  affiliateCode?: string;
+  affiliateName?: string;
+  affiliateCommissionRate?: number;
+  affiliateCommissionAmount?: number;
   adminNotes?: string;
   createdAt: string;
   updatedAt: string;
@@ -298,6 +304,8 @@ export interface SiteSettings {
   faviconUrl: string;
   faviconShape?: 'rounded' | 'square';
   brandName: string;
+  defaultAffiliateCommissionPercent?: number;
+  defaultNetworkOverridePercent?: number;
   updatedAt?: string;
 }
 
@@ -351,9 +359,19 @@ export interface LeadAccount {
   bookingIds: string[];
   autoLoginToken: string;
   creatorStatus?: CreatorPermissionStatus;
+  creatorRole?: CreatorRole;
+  canApproveUsers?: boolean;
+  approvedByProfileId?: string;
+  approvedByName?: string;
   creatorRequestedAt?: string;
   creatorApprovedAt?: string;
   creatorNotes?: string;
+  affiliateCode?: string;
+  referredByProfileId?: string;
+  referredByCode?: string;
+  referredByName?: string;
+  affiliateCommissionRate?: number;
+  networkCommissionRate?: number;
   createdAt: string;
   updatedAt: string;
   lastLoginAt: string;

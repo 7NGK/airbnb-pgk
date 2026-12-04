@@ -26,6 +26,11 @@ import {
   UserCheck,
   ArrowRight,
   Hourglass,
+  Award,
+  Share2,
+  Users,
+  Ban,
+  Percent,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { HouseListing } from '../../types';
@@ -41,10 +46,13 @@ export const CreatorPortal: React.FC = () => {
     houses,
     leads,
     liveLeadSessions,
+    leadAccounts,
+    siteSettings,
     currentLeadAccount,
     upsertLeadAccount,
     logoutLeadAccount,
     requestCreatorAccess,
+    approveUserByManager,
     setActiveView,
     setSelectedHouseId,
     updateHouseStatus,
@@ -54,19 +62,36 @@ export const CreatorPortal: React.FC = () => {
   } = useApp();
   usePageShield(true);
 
-  // Simple identification label + custom avatar/GIF
+  // Simple identification label + custom avatar/GIF + referral code
   const [displayAlias, setDisplayAlias] = useState('');
   const [avatarDraft, setAvatarDraft] = useState('');
+  const [referralCodeDraft, setReferralCodeDraft] = useState<string>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return (p.get('ref') || p.get('aff') || sessionStorage.getItem('hospedapro_ref_code') || '')
+        .trim()
+        .toUpperCase();
+    } catch {
+      return '';
+    }
+  });
 
   // Creator workspace state
   const [editingHouse, setEditingHouse] = useState<HouseListing | null | 'new'>(null);
-  const [creatorTab, setCreatorTab] = useState<'links' | 'tracking'>('links');
+  const [creatorTab, setCreatorTab] = useState<'links' | 'tracking' | 'affiliates' | 'team'>('links');
   const [selectedTraceHouseId, setSelectedTraceHouseId] = useState<string>('all');
   const [isSyncing, setIsSyncing] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<HouseListing | null>(null);
   const [manualPixDrafts, setManualPixDrafts] = useState<Record<string, string>>({});
+  const [teamConfirm, setTeamConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    variant: 'brand' | 'warning';
+    onConfirm: () => void;
+  } | null>(null);
 
   // Automatic real-time cloud sync every 4s while creator is in the portal
   React.useEffect(() => {
@@ -117,17 +142,19 @@ export const CreatorPortal: React.FC = () => {
     e.preventDefault();
     const randomCode = Math.floor(1000 + Math.random() * 9000);
     const chosenName = displayAlias.trim() || `Novo Lead #${randomCode}`;
+    const cleanRef = referralCodeDraft.trim().toUpperCase();
     const acc = upsertLeadAccount({
       fullName: chosenName,
       avatarUrl: avatarDraft.trim() || undefined,
       cpf: '',
       whatsapp: '',
       email: '',
+      referredByCode: cleanRef || undefined,
     });
     if ((acc.creatorStatus || 'none') === 'none') {
-      requestCreatorAccess(acc.id);
+      requestCreatorAccess(acc.id, cleanRef || undefined);
     }
-    showToast('Pedido de permissão enviado ao Admin Supremo!');
+    showToast('Pedido de permissão enviado!');
   };
 
   const copyHouseLink = (house: HouseListing) => {
@@ -168,6 +195,53 @@ export const CreatorPortal: React.FC = () => {
   };
 
   const creatorStatus = currentLeadAccount?.creatorStatus || 'none';
+  const isManager = Boolean(
+    currentLeadAccount &&
+      creatorStatus === 'approved' &&
+      (currentLeadAccount.canApproveUsers || currentLeadAccount.creatorRole === 'manager')
+  );
+  const myAffiliateCode = currentLeadAccount?.affiliateCode || '';
+  const myDirectRate =
+    currentLeadAccount?.affiliateCommissionRate ?? siteSettings.defaultAffiliateCommissionPercent ?? 10;
+  const myNetworkRate =
+    currentLeadAccount?.networkCommissionRate ?? siteSettings.defaultNetworkOverridePercent ?? 5;
+
+  const myNetworkUsers = currentLeadAccount
+    ? leadAccounts.filter((a) => a.referredByProfileId === currentLeadAccount.id)
+    : [];
+  const myNetworkIds = new Set(myNetworkUsers.map((u) => u.id));
+  const myNetworkHouseIds = new Set(
+    houses.filter((h) => h.createdByProfileId && myNetworkIds.has(h.createdByProfileId)).map((h) => h.id)
+  );
+  const confirmedBookings = leads.filter((l) => l.status === 'confirmada' || l.paymentStatus === 'pago');
+  const myDirectAffBookings = currentLeadAccount
+    ? confirmedBookings.filter((l) => l.affiliateProfileId === currentLeadAccount.id)
+    : [];
+  const myDirectAffCommission = myDirectAffBookings.reduce(
+    (sum, l) => sum + (l.affiliateCommissionAmount ?? (l.pricing.total * myDirectRate) / 100),
+    0
+  );
+  const myNetworkRevenue = confirmedBookings
+    .filter((l) => myNetworkHouseIds.has(l.houseId))
+    .reduce((sum, l) => sum + l.pricing.total, 0);
+  const myNetworkCommission = (myNetworkRevenue * myNetworkRate) / 100;
+  const myTotalAffCommission = myDirectAffCommission + myNetworkCommission;
+
+  const pendingApprovals = leadAccounts.filter((a) => a.creatorStatus === 'pending');
+  const manageableUsers = currentLeadAccount
+    ? leadAccounts.filter(
+        (a) =>
+          a.id !== currentLeadAccount.id &&
+          !a.canApproveUsers &&
+          a.creatorRole !== 'manager' &&
+          (a.creatorStatus === 'pending' || a.creatorStatus === 'approved' || a.creatorStatus === 'blocked')
+      )
+    : [];
+  const matchedSponsorPreview = referralCodeDraft.trim()
+    ? leadAccounts.find(
+        (a) => a.creatorStatus === 'approved' && a.affiliateCode?.toUpperCase() === referralCodeDraft.trim().toUpperCase()
+      )
+    : undefined;
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col">
@@ -359,6 +433,30 @@ export const CreatorPortal: React.FC = () => {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Código de Convite / Afiliado (opcional)
+                </label>
+                <div className="relative">
+                  <Share2 className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={referralCodeDraft}
+                    onChange={(e) =>
+                      setReferralCodeDraft(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))
+                    }
+                    placeholder="Ex: JOAO-7K9M (se foi convidado por alguém)"
+                    className="w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs font-mono text-white placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-[#E61E4D] focus:border-transparent"
+                  />
+                </div>
+                {matchedSponsorPreview && (
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-[11px] font-bold">
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Indicado por {matchedSponsorPreview.fullName}</span>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="submit"
                 className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 active:scale-98 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-pink-500/20 transition-all cursor-pointer"
@@ -433,9 +531,30 @@ export const CreatorPortal: React.FC = () => {
             {/* Approved Creator Header */}
             <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-bold">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Perfil Autorizado pelo Admin Supremo</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Perfil Autorizado</span>
+                  </div>
+                  {isManager && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 text-[11px] font-bold">
+                      <Award className="w-3.5 h-3.5" />
+                      <span>Cargo: Gestor (Aprova Usuários)</span>
+                    </div>
+                  )}
+                  {myAffiliateCode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(myAffiliateCode);
+                        showToast(`Código ${myAffiliateCode} copiado!`);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 text-[11px] font-bold font-mono cursor-pointer hover:bg-purple-500/25"
+                    >
+                      <Share2 className="w-3 h-3" />
+                      <span>Cód: {myAffiliateCode}</span>
+                    </button>
+                  )}
                 </div>
                 <h2 className="text-lg font-extrabold text-white">
                   Meus Links de Hospedagem ({myHouses.length})
@@ -513,6 +632,44 @@ export const CreatorPortal: React.FC = () => {
                   </span>
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setCreatorTab('affiliates')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  creatorTab === 'affiliates'
+                    ? 'bg-purple-600 text-white shadow-sm'
+                    : 'bg-[#131c2e] border border-slate-800 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Afiliados & Rede</span>
+                {myNetworkUsers.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-purple-400/20 text-purple-200 text-[10px] font-extrabold">
+                    {myNetworkUsers.length}
+                  </span>
+                )}
+              </button>
+
+              {isManager && (
+                <button
+                  type="button"
+                  onClick={() => setCreatorTab('team')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                    creatorTab === 'team'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-[#131c2e] border border-slate-800 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Aprovar Usuários</span>
+                  {pendingApprovals.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-extrabold">
+                      {pendingApprovals.length}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
             {creatorTab === 'links' ? (
@@ -638,7 +795,7 @@ export const CreatorPortal: React.FC = () => {
               </div>
             )}
               </>
-            ) : (
+            ) : creatorTab === 'tracking' ? (
               <div className="space-y-5">
                 {/* Filter by Link */}
                 <div className="p-4 bg-[#131c2e] border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -891,7 +1048,325 @@ export const CreatorPortal: React.FC = () => {
                   )}
                 </div>
               </div>
-            )}
+            ) : creatorTab === 'affiliates' ? (
+              <div className="space-y-5">
+                {/* Affiliate Invite & Commission Banner */}
+                <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                        <Share2 className="w-4 h-4 text-purple-400" />
+                        Seu Sistema de Afiliados & Rede Inteligente
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Convide novos criadores para sua rede ou divulgue qualquer imóvel com seu código{' '}
+                        <strong className="text-purple-300 font-mono">{myAffiliateCode || 'GERANDO...'}</strong> e ganhe{' '}
+                        <strong className="text-emerald-400">{myDirectRate}%</strong> por reserva indicada e{' '}
+                        <strong className="text-indigo-400">{myNetworkRate}%</strong> de bônus sobre os imóveis da sua rede.
+                      </p>
+                    </div>
+                    {myAffiliateCode && (
+                      <button
+                        type="button"
+                        data-allow-copy="true"
+                        onClick={() => {
+                          const inviteUrl = `${window.location.origin}/?portal=criador&ref=${encodeURIComponent(myAffiliateCode)}`;
+                          navigator.clipboard?.writeText(inviteUrl);
+                          setCopiedId('aff-invite');
+                          showToast('Link de convite de afiliado copiado!');
+                          setTimeout(() => setCopiedId(null), 2200);
+                        }}
+                        className="px-4 py-2.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] hover:brightness-105 text-white rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 cursor-pointer"
+                      >
+                        {copiedId === 'aff-invite' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                        <span>{copiedId === 'aff-invite' ? 'Link Copiado!' : 'Copiar Link de Convite'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Affiliate KPIs */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                    <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Indicados na Rede</div>
+                      <div className="text-xl font-extrabold text-purple-400 mt-0.5">{myNetworkUsers.length}</div>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Reservas Indicadas</div>
+                      <div className="text-xl font-extrabold text-sky-400 mt-0.5">{myDirectAffBookings.length}</div>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Volume da Rede</div>
+                      <div className="text-xl font-extrabold text-white font-mono mt-0.5">
+                        R$ {myNetworkRevenue.toLocaleString('pt-BR')}
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Comissão Acumulada</div>
+                      <div className="text-xl font-extrabold text-emerald-400 font-mono mt-0.5">
+                        R$ {Math.round(myTotalAffCommission).toLocaleString('pt-BR')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Promote Any Published House as Affiliate */}
+                <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-3">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <Percent className="w-4 h-4 text-[#E61E4D]" />
+                    Links de Divulgação para Reservas ({myDirectRate}% comissão)
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {houses
+                      .filter((h) => h.status !== 'draft')
+                      .map((h) => {
+                        const basePath = buildHouseLeadPath(h);
+                        const sep = basePath.includes('?') ? '&' : '?';
+                        const affUrl = `${window.location.origin}${basePath}${sep}aff=${encodeURIComponent(myAffiliateCode)}`;
+                        return (
+                          <div
+                            key={h.id}
+                            className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={h.images?.[0] || ASSETS.DEFAULT_HOUSE_COVER}
+                                alt={h.title}
+                                className="w-12 h-12 rounded-lg object-cover shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-white truncate">{h.title}</div>
+                                <div className="text-[11px] text-slate-400">
+                                  R$ {h.pricing.pricePerNight.toLocaleString('pt-BR')}/noite ·{' '}
+                                  <span className="text-emerald-400 font-semibold">
+                                    ~R$ {Math.round((h.pricing.pricePerNight * myDirectRate) / 100)}/noite
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              data-allow-copy="true"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(affUrl);
+                                setCopiedId(`aff-house-${h.id}`);
+                                showToast(`Link de afiliado de "${h.title}" copiado!`);
+                                setTimeout(() => setCopiedId(null), 2000);
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            >
+                              {copiedId === `aff-house-${h.id}` ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5 text-[#E61E4D]" />
+                              )}
+                              <span>{copiedId === `aff-house-${h.id}` ? 'Copiado' : 'Copiar'}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+
+                {/* Network Downline List */}
+                <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-3">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <Users className="w-4 h-4 text-purple-400" />
+                    Minha Rede de Criadores Indicados ({myNetworkUsers.length})
+                  </h4>
+                  {myNetworkUsers.length === 0 ? (
+                    <div className="p-6 rounded-xl border border-dashed border-slate-800 text-center text-xs text-slate-500">
+                      Nenhum criador entrou pelo seu link de convite ainda. Compartilhe seu link acima para montar sua equipe!
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {myNetworkUsers.map((u) => {
+                        const uHouses = houses.filter((h) => h.createdByProfileId === u.id);
+                        const uHouseIds = new Set(uHouses.map((h) => h.id));
+                        const uRev = confirmedBookings
+                          .filter((l) => uHouseIds.has(l.houseId))
+                          .reduce((s, l) => s + l.pricing.total, 0);
+                        return (
+                          <div
+                            key={u.id}
+                            className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                          >
+                            <div className="flex items-center gap-3">
+                              {u.avatarUrl ? (
+                                <img
+                                  src={u.avatarUrl}
+                                  alt={u.fullName}
+                                  className="w-8 h-8 rounded-full object-cover border border-slate-700"
+                                />
+                              ) : (
+                                <span className="w-8 h-8 rounded-full bg-purple-500/20 text-purple-300 flex items-center justify-center text-xs font-bold">
+                                  {(u.fullName || 'U').slice(0, 1).toUpperCase()}
+                                </span>
+                              )}
+                              <div>
+                                <div className="text-xs font-bold text-white flex items-center gap-2">
+                                  <span>{u.fullName}</span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                      u.creatorStatus === 'approved'
+                                        ? 'bg-emerald-500/15 text-emerald-400'
+                                        : u.creatorStatus === 'pending'
+                                        ? 'bg-amber-500/15 text-amber-400'
+                                        : 'bg-rose-500/15 text-rose-400'
+                                    }`}
+                                  >
+                                    {u.creatorStatus === 'approved'
+                                      ? 'Ativo'
+                                      : u.creatorStatus === 'pending'
+                                      ? 'Pendente'
+                                      : 'Bloqueado'}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-400">
+                                  {uHouses.length} link(s) · Faturamento: R$ {uRev.toLocaleString('pt-BR')}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-[10px] uppercase font-bold text-slate-400">Seu Bônus ({myNetworkRate}%)</div>
+                              <div className="text-sm font-extrabold font-mono text-emerald-400">
+                                R$ {Math.round((uRev * myNetworkRate) / 100).toLocaleString('pt-BR')}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : creatorTab === 'team' && isManager ? (
+              <div className="space-y-4">
+                <div className="p-5 bg-[#131c2e] border border-slate-800 rounded-2xl space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Award className="w-5 h-5 text-indigo-400" />
+                    <h3 className="text-base font-extrabold text-white">
+                      Gestão de Acessos & Aprovação de Usuários
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Você possui o cargo de <strong className="text-indigo-300">Gestor</strong> autorizado pelo Admin Supremo. Aprove ou bloqueie pedidos de acesso em tempo real — todas as decisões sincronizam automaticamente com o Painel Admin.
+                  </p>
+                </div>
+
+                {manageableUsers.length === 0 ? (
+                  <div className="p-8 bg-[#131c2e] border border-dashed border-slate-800 rounded-2xl text-center text-xs text-slate-500">
+                    Nenhum usuário aguardando aprovação ou gerenciável no momento.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {manageableUsers
+                      .sort((a, b) => (a.creatorStatus === 'pending' ? -1 : b.creatorStatus === 'pending' ? 1 : 0))
+                      .map((u) => {
+                        const uStatus = u.creatorStatus || 'none';
+                        return (
+                          <div
+                            key={u.id}
+                            className="p-4 bg-[#131c2e] border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              {u.avatarUrl ? (
+                                <img
+                                  src={u.avatarUrl}
+                                  alt={u.fullName}
+                                  className="w-10 h-10 rounded-full object-cover border border-slate-700 shrink-0"
+                                />
+                              ) : (
+                                <span className="w-10 h-10 rounded-full bg-[#E61E4D]/15 text-[#E61E4D] flex items-center justify-center text-sm font-extrabold shrink-0">
+                                  {(u.fullName || 'U').slice(0, 1).toUpperCase()}
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <strong className="text-sm font-bold text-white truncate">{u.fullName}</strong>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                      uStatus === 'approved'
+                                        ? 'bg-emerald-500/15 text-emerald-400'
+                                        : uStatus === 'pending'
+                                        ? 'bg-amber-500/15 text-amber-400'
+                                        : 'bg-rose-500/15 text-rose-400'
+                                    }`}
+                                  >
+                                    {uStatus === 'approved'
+                                      ? 'Aprovado'
+                                      : uStatus === 'pending'
+                                      ? 'Solicitou Acesso'
+                                      : 'Bloqueado'}
+                                  </span>
+                                  {u.referredByProfileId === currentLeadAccount?.id && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-300">
+                                      Seu Indicado
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-400 mt-0.5">
+                                  Entrou em {new Date(u.creatorRequestedAt || u.createdAt).toLocaleDateString('pt-BR')}
+                                  {u.approvedByName ? ` · Aprovado por ${u.approvedByName}` : ''}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {uStatus !== 'approved' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setTeamConfirm({
+                                      title: 'Aprovar usuário para criar links?',
+                                      description: `"${u.fullName}" receberá permissão para criar links de hospedagem e um código próprio de afiliado.`,
+                                      confirmLabel: 'Aprovar Usuário',
+                                      variant: 'brand',
+                                      onConfirm: () => {
+                                        if (!currentLeadAccount) return;
+                                        const res = approveUserByManager(currentLeadAccount.id, u.id, 'approved');
+                                        setTeamConfirm(null);
+                                        showToast(res.message);
+                                      },
+                                    })
+                                  }
+                                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <UserCheck className="w-3.5 h-3.5" />
+                                  <span>Aceitar Usuário</span>
+                                </button>
+                              )}
+
+                              {uStatus !== 'blocked' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setTeamConfirm({
+                                      title: 'Bloquear acesso deste usuário?',
+                                      description: `"${u.fullName}" não poderá acessar o Portal do Criador até ser liberado novamente.`,
+                                      confirmLabel: 'Bloquear',
+                                      variant: 'warning',
+                                      onConfirm: () => {
+                                        if (!currentLeadAccount) return;
+                                        const res = approveUserByManager(currentLeadAccount.id, u.id, 'blocked');
+                                        setTeamConfirm(null);
+                                        showToast(res.message);
+                                      },
+                                    })
+                                  }
+                                  className="px-3 py-2 bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                  <span>Bloquear</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
         )}
       </main>
@@ -919,6 +1394,18 @@ export const CreatorPortal: React.FC = () => {
             showToast('Link removido com sucesso.');
           }}
           onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+
+      {teamConfirm && (
+        <ConfirmModal
+          isOpen={true}
+          title={teamConfirm.title}
+          description={teamConfirm.description}
+          confirmLabel={teamConfirm.confirmLabel}
+          variant={teamConfirm.variant}
+          onConfirm={teamConfirm.onConfirm}
+          onCancel={() => setTeamConfirm(null)}
         />
       )}
 
@@ -955,6 +1442,33 @@ export const CreatorPortal: React.FC = () => {
               <span className="absolute top-0.5 right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             )}
           </button>
+          <button
+            type="button"
+            onClick={() => setCreatorTab('affiliates')}
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              creatorTab === 'affiliates' ? 'text-purple-400' : 'text-slate-400'
+            }`}
+          >
+            <Share2 className="w-4 h-4" />
+            <span>Afiliados</span>
+          </button>
+          {isManager && (
+            <button
+              type="button"
+              onClick={() => setCreatorTab('team')}
+              className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold cursor-pointer relative ${
+                creatorTab === 'team' ? 'text-emerald-400' : 'text-slate-400'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>Equipe</span>
+              {pendingApprovals.length > 0 && (
+                <span className="absolute -top-0.5 right-1 w-4 h-4 rounded-full bg-amber-500 text-slate-950 text-[9px] font-extrabold flex items-center justify-center">
+                  {pendingApprovals.length}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setEditingHouse('new')}
