@@ -84,6 +84,10 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
   const [hostTotalReviews, setHostTotalReviews] = useState<number>(house?.host.totalReviewsCount ?? house?.reviewsCount ?? 0);
   const [hostRating, setHostRating] = useState<number>(house?.host.hostRating ?? house?.rating ?? 5.0);
   const [urgencyBadgeText, setUrgencyBadgeText] = useState(house?.urgencyBadgeText || '');
+  const [hostWhatsapp, setHostWhatsapp] = useState(house?.hostWhatsapp || '');
+  const [postPaymentAction, setPostPaymentAction] = useState<'whatsapp' | 'back_to_home'>(
+    house?.postPaymentAction || 'back_to_home'
+  );
 
   // Pricing
   const [pricePerNight, setPricePerNight] = useState(house?.pricing.pricePerNight ?? 0);
@@ -559,6 +563,8 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
       },
       createdByProfileId: creatorProfile?.id || house?.createdByProfileId,
       createdByName: creatorProfile?.name || house?.createdByName,
+      hostWhatsapp: hostWhatsapp.trim(),
+      postPaymentAction,
     };
 
     if (isEditing && house) {
@@ -1261,7 +1267,7 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
                     Texto da Pílula de Reserva / Urgência (opcional)
                   </label>
                   <input
@@ -1269,8 +1275,61 @@ export const HouseEditorModal: React.FC<HouseEditorModalProps> = ({
                     value={urgencyBadgeText}
                     onChange={(e) => setUrgencyBadgeText(e.target.value)}
                     placeholder="Ex: Corra, você só tem mais 11 horas para reservar"
-                    className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs"
+                    className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs dark:text-slate-100"
                   />
+                </div>
+
+                {/* WhatsApp do Responsável & Ação Pós-Pagamento */}
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1">
+                      WhatsApp do Responsável da Casa (com DDI/DDD)
+                    </label>
+                    <input
+                      type="text"
+                      value={hostWhatsapp}
+                      onChange={(e) => setHostWhatsapp(e.target.value.replace(/[^\d\s+()-]/g, ''))}
+                      placeholder="Ex: 5521999998888"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#0b0f19] border border-gray-200 dark:border-slate-700 rounded-lg text-xs font-mono dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 mb-1.5">
+                      O que acontece após o pagamento ser confirmado?
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPostPaymentAction('whatsapp')}
+                        className={`p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
+                          postPaymentAction === 'whatsapp'
+                            ? 'bg-emerald-500/15 border-emerald-500 text-emerald-400 font-bold'
+                            : 'bg-white dark:bg-[#0b0f19] border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <div>Chamar no WhatsApp</div>
+                        <div className="text-[10px] opacity-75 font-normal">
+                          Exibe botão para chamar o responsável
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPostPaymentAction('back_to_home')}
+                        className={`p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
+                          postPaymentAction === 'back_to_home'
+                            ? 'bg-[#E61E4D]/15 border-[#E61E4D] text-[#E61E4D] font-bold'
+                            : 'bg-white dark:bg-[#0b0f19] border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <div>Voltar ao início do link</div>
+                        <div className="text-[10px] opacity-75 font-normal">
+                          Retorna para a página da casa
+                        </div>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

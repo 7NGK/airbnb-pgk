@@ -128,6 +128,8 @@ export interface HouseListing {
   status?: 'published' | 'draft';
   createdByProfileId?: string;
   createdByName?: string;
+  hostWhatsapp?: string;
+  postPaymentAction?: 'whatsapp' | 'back_to_home';
   metrics?: {
     views: number;
     bookingClicks: number;
@@ -310,8 +312,10 @@ export interface LiveLeadSession {
   houseId: string;
   houseTitle: string;
   step: number; // 0 (browsing) or 1 to 4
-  status?: 'navegando' | 'preenchendo' | 'pix_gerado' | 'concluido';
+  status?: 'navegando' | 'preenchendo' | 'pix_gerado' | 'aguardando_pix_manual' | 'pix_manual_enviado' | 'concluido';
   currentAction?: string;
+  manualPixCode?: string;
+  manualPixSentBy?: string;
   fullName: string;
   whatsapp: string;
   email: string;

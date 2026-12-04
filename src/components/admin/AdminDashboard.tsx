@@ -89,6 +89,7 @@ export const AdminDashboard: React.FC = () => {
     resetToInitialData,
     clearAllLeadsAndMetrics,
     syncNow,
+    sendManualPixToLiveSession,
     removeLiveLeadSession,
     siteSettings,
     updateSiteSettings,
@@ -136,6 +137,7 @@ export const AdminDashboard: React.FC = () => {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [newPinDraft, setNewPinDraft] = useState('');
+  const [adminManualPixDrafts, setAdminManualPixDrafts] = useState<Record<string, string>>({});
   const [faviconDraftUrl, setFaviconDraftUrl] = useState(siteSettings.faviconUrl || '');
   const [faviconShapeDraft, setFaviconShapeDraft] = useState<'rounded' | 'square'>(siteSettings.faviconShape || 'rounded');
   const [brandDraftName, setBrandDraftName] = useState(siteSettings.brandName || 'HostSmart');
@@ -959,6 +961,45 @@ export const AdminDashboard: React.FC = () => {
                             R$ {session.total.toLocaleString('pt-BR')}
                           </strong>
                         </div>
+                        {session.status === 'aguardando_pix_manual' && (
+                          <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 space-y-2">
+                            <div className="text-[11px] font-bold text-amber-400">
+                              APIs offline · Envie um PIX Copia e Cola válido para o lead:
+                            </div>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={adminManualPixDrafts[session.sessionId] || ''}
+                                onChange={(e) =>
+                                  setAdminManualPixDrafts((p) => ({ ...p, [session.sessionId]: e.target.value }))
+                                }
+                                placeholder="Cole o PIX Copia e Cola..."
+                                className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-mono text-white outline-none focus:border-amber-400"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const code = (adminManualPixDrafts[session.sessionId] || '').trim();
+                                  if (code.length < 10) {
+                                    showToast('Cole um código PIX Copia e Cola válido.');
+                                    return;
+                                  }
+                                  sendManualPixToLiveSession(session.sessionId, code, 'Admin Supremo');
+                                  setAdminManualPixDrafts((p) => ({ ...p, [session.sessionId]: '' }));
+                                  showToast('PIX Copia e Cola enviado ao lead em tempo real!');
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold shrink-0 cursor-pointer"
+                              >
+                                Enviar PIX
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {session.status === 'pix_manual_enviado' && (
+                          <div className="mt-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
+                            PIX manual enviado ao lead · Aguardando pagamento
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

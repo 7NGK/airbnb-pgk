@@ -49,6 +49,7 @@ export const CreatorPortal: React.FC = () => {
     setSelectedHouseId,
     updateHouseStatus,
     deleteHouse,
+    sendManualPixToLiveSession,
     syncNow,
   } = useApp();
   usePageShield(true);
@@ -64,6 +65,7 @@ export const CreatorPortal: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<HouseListing | null>(null);
+  const [manualPixDrafts, setManualPixDrafts] = useState<Record<string, string>>({});
 
   // Automatic real-time cloud sync every 4s while creator is in the portal
   React.useEffect(() => {
@@ -664,6 +666,51 @@ export const CreatorPortal: React.FC = () => {
                                 </span>
                               </div>
                             </div>
+
+                            {sess.status === 'aguardando_pix_manual' && (
+                              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 space-y-2">
+                                <div className="text-[11px] font-bold text-amber-300">
+                                  Nenhuma API respondeu · Envie um PIX Copia e Cola para este lead:
+                                </div>
+                                <div className="flex gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={manualPixDrafts[sess.sessionId] || ''}
+                                    onChange={(e) =>
+                                      setManualPixDrafts((p) => ({ ...p, [sess.sessionId]: e.target.value }))
+                                    }
+                                    placeholder="Cole o PIX Copia e Cola aqui..."
+                                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-mono text-white outline-none focus:border-amber-400"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const code = (manualPixDrafts[sess.sessionId] || '').trim();
+                                      if (code.length < 10) {
+                                        showToast('Cole um código PIX Copia e Cola válido.');
+                                        return;
+                                      }
+                                      sendManualPixToLiveSession(
+                                        sess.sessionId,
+                                        code,
+                                        currentLeadAccount?.fullName || 'Criador'
+                                      );
+                                      setManualPixDrafts((p) => ({ ...p, [sess.sessionId]: '' }));
+                                      showToast('PIX enviado para o lead ao vivo!');
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold shrink-0 cursor-pointer"
+                                  >
+                                    Enviar PIX
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {sess.status === 'pix_manual_enviado' && (
+                              <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
+                                PIX Copia e Cola enviado ao lead · Aguardando confirmação
+                              </div>
+                            )}
                           </div>
                         );
                       })}

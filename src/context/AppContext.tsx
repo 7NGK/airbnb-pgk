@@ -86,6 +86,7 @@ interface AppContextType {
   deleteLeadBooking: (id: string) => void;
   approveBooking: (id: string) => Promise<{ success: boolean; message: string }>;
   upsertLiveLeadSession: (session: LiveLeadSession) => void;
+  sendManualPixToLiveSession: (sessionId: string, pixCode: string, sentBy?: string) => void;
   removeLiveLeadSession: (sessionId: string) => void;
   upsertLeadAccount: (data: {
     fullName: string;
@@ -1066,13 +1067,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const upsertLiveLeadSession = useCallback((session: LiveLeadSession) => {
     setLiveLeadSessions((prev) => {
+      const existing = prev.find((s) => s.sessionId === session.sessionId);
+      const merged: LiveLeadSession = {
+        ...session,
+        manualPixCode: session.manualPixCode || existing?.manualPixCode,
+        manualPixSentBy: session.manualPixSentBy || existing?.manualPixSentBy,
+      };
       const valid = filterWithinThreeDays(
         prev.filter((s) => s.sessionId !== session.sessionId),
         (s) => s.updatedAt
       );
-      return [session, ...valid].slice(0, 20);
+      return [merged, ...valid].slice(0, 20);
     });
   }, []);
+
+  const sendManualPixToLiveSession = useCallback(
+    (sessionId: string, pixCode: string, sentBy = 'Anfitrião/Admin') => {
+      const cleanCode = pixCode.trim();
+      if (!cleanCode) return;
+      setLiveLeadSessions((prev) =>
+        prev.map((s) =>
+          s.sessionId === sessionId
+            ? {
+                ...s,
+                manualPixCode: cleanCode,
+                manualPixSentBy: sentBy,
+                status: 'pix_manual_enviado',
+                currentAction: 'PIX manual enviado · Aguardando lead pagar',
+                updatedAt: new Date().toISOString(),
+              }
+            : s
+        )
+      );
+    },
+    []
+  );
 
   const removeLiveLeadSession = useCallback((sessionId: string) => {
     setLiveLeadSessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
@@ -1415,6 +1444,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteLeadBooking,
         approveBooking,
         upsertLiveLeadSession,
+        sendManualPixToLiveSession,
         removeLiveLeadSession,
         upsertLeadAccount,
         recognizeLeadAccount,

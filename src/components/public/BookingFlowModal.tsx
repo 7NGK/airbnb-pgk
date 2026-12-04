@@ -86,8 +86,10 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     createLeadBooking,
     updateLeadBooking,
     leads,
+    liveLeadSessions,
     upsertLiveLeadSession,
     removeLiveLeadSession,
+    syncNow,
     currentLeadAccount,
     recognizeLeadAccount,
     logoutLeadAccount,
@@ -181,11 +183,15 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pixGenerating, setPixGenerating] = useState(false);
   const [pixError, setPixError] = useState<string | null>(null);
+  const [awaitingManualPix, setAwaitingManualPix] = useState(false);
+  const [manualPixReceivedCode, setManualPixReceivedCode] = useState<string | null>(null);
 
   // União 7 Pay, Elite Pay & SyncPay live state
   const [uniaoPayData, setUniaoPayData] = useState<UniaoPayPixResponse | null>(null);
   const [elitePayData, setElitePayData] = useState<ElitePayPixResponse | null>(null);
   const [syncPayData, setSyncPayData] = useState<SyncPayPixResponse | null>(null);
+
+  const currentLiveSession = liveLeadSessions.find((s) => s.sessionId === liveSessionIdRef.current);
 
   // Find active booking from state
   const currentBooking = leads.find((l) => l.id === bookingId) || initialBooking;
@@ -228,9 +234,13 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   useEffect(() => {
     if (!isOpen || isInsideFrame) return;
     const hasPixGenerated = Boolean(uniaoPayData || elitePayData || syncPayData);
-    const liveStatus: 'preenchendo' | 'pix_gerado' | 'concluido' =
+    const liveStatus: 'preenchendo' | 'pix_gerado' | 'aguardando_pix_manual' | 'pix_manual_enviado' | 'concluido' =
       currentStep >= 4
         ? 'concluido'
+        : currentStep === 3 && manualPixReceivedCode
+        ? 'pix_manual_enviado'
+        : currentStep === 3 && awaitingManualPix
+        ? 'aguardando_pix_manual'
         : currentStep === 3 && hasPixGenerated
         ? 'pix_gerado'
         : 'preenchendo';
@@ -243,12 +253,16 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
           ? 'Etapa 2: Preenchendo cadastro e endereço'
           : 'Etapa 2: Iniciando identificação'
         : currentStep === 3
-        ? hasPixGenerated
+        ? manualPixReceivedCode
+          ? 'Etapa 3: PIX manual recebido · Aguardando pagamento'
+          : awaitingManualPix
+          ? 'Etapa 3: APIs offline · Aguardando PIX do Criador/Admin'
+          : hasPixGenerated
           ? 'Etapa 3: Pix gerado · Aguardando pagamento'
-          : 'Etapa 3: Escolhendo forma de pagamento'
+          : 'Etapa 3: Gerando cobrança PIX'
         : currentBooking?.status === 'confirmada'
         ? 'Etapa 4: Pagamento confirmado'
-        : 'Etapa 4: Comprovante enviado · Em análise';
+        : 'Etapa 4: Pagamento em análise';
 
     upsertLiveLeadSession({
       sessionId: liveSessionIdRef.current,
@@ -257,6 +271,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       step: currentStep,
       status: liveStatus,
       currentAction,
+      manualPixCode: manualPixReceivedCode || undefined,
       fullName,
       whatsapp,
       email,
@@ -290,6 +305,8 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     uniaoPayData,
     elitePayData,
     syncPayData,
+    awaitingManualPix,
+    manualPixReceivedCode,
     currentBooking?.status,
     upsertLiveLeadSession,
   ]);
@@ -314,17 +331,15 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
 
   const generateActivePixWithFailover = async () => {
     if (orderedPixGateways.length === 0) {
-      if (isManualPixEnabled) {
-        setPaymentMethod('pix');
-        setPixError(null);
-      } else {
-        setPixError('Nenhuma gateway PIX ativa configurada no momento.');
-      }
+      setPaymentMethod('pix');
+      setAwaitingManualPix(true);
+      setPixError(null);
       return;
     }
 
     setPixGenerating(true);
     setPixError(null);
+    setAwaitingManualPix(false);
     const generatedId = bookingId || `RES-${Math.floor(1000 + Math.random() * 9000)}`;
     const desc = `Reserva #${generatedId} - ${house.title}${isSplitPayment ? ' (Taxa Online)' : ''}`;
 
@@ -387,20 +402,51 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       }
     }
 
-    if (isManualPixEnabled) {
-      setPaymentMethod('pix');
-      setPixError(null);
-    } else {
-      setPixError('Não foi possível gerar o QR Code PIX nas gateways ativas. Tente novamente.');
-    }
+    // All API gateways offline/failed: enter live manual PIX wait state (notifies Creator & Admin)
+    setPaymentMethod('pix');
+    setAwaitingManualPix(true);
+    setPixError(null);
     setPixGenerating(false);
   };
 
   useEffect(() => {
-    if (currentStep === 3 && !activePixData && !pixGenerating && !pixError && paymentMethod !== 'pix') {
+    if (
+      currentStep === 3 &&
+      !activePixData &&
+      !pixGenerating &&
+      !pixError &&
+      !awaitingManualPix &&
+      !manualPixReceivedCode
+    ) {
       generateActivePixWithFailover();
     }
-  }, [currentStep, activePixData, pixGenerating, pixError, paymentMethod]);
+  }, [currentStep, activePixData, pixGenerating, pixError, awaitingManualPix, manualPixReceivedCode]);
+
+  // Receive manual PIX sent live by Creator or Admin
+  useEffect(() => {
+    if (currentLiveSession?.manualPixCode && currentLiveSession.manualPixCode !== manualPixReceivedCode) {
+      setManualPixReceivedCode(currentLiveSession.manualPixCode);
+      setAwaitingManualPix(false);
+      setPaymentMethod('pix');
+      setPixError(null);
+    }
+  }, [currentLiveSession?.manualPixCode, manualPixReceivedCode]);
+
+  // Poll cloud every 3s while on Step 3 so API webhook confirmation or Creator/Admin manual PIX arrives live
+  useEffect(() => {
+    if (!isOpen || isInsideFrame || currentStep !== 3) return;
+    const timer = setInterval(() => {
+      syncNow();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [isOpen, isInsideFrame, currentStep, syncNow]);
+
+  // Auto-advance to Step 4 if API payment is confirmed via webhook
+  useEffect(() => {
+    if (currentStep === 3 && (currentBooking?.status === 'confirmada' || currentBooking?.paymentStatus === 'pago')) {
+      setCurrentStep(4);
+    }
+  }, [currentStep, currentBooking?.status, currentBooking?.paymentStatus]);
 
   if (!isOpen) return null;
 
@@ -1373,14 +1419,13 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       {currentStep === 3 && (() => {
         const activePixCode =
           paymentMethod === 'pix'
-            ? paymentSettings.pix?.copyPasteCode || paymentSettings.pix?.pixKey || ''
+            ? manualPixReceivedCode || ''
             : activePixData?.pix_code || '';
         const qrImageSrc =
           paymentMethod === 'pix'
-            ? paymentSettings.pix?.qrCodeImageUrl ||
-              (activePixCode
-                ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(activePixCode)}`
-                : '')
+            ? activePixCode
+              ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(activePixCode)}`
+              : ''
             : activePixData?.qr_base64 ||
               (activePixCode
                 ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(activePixCode)}`
@@ -1392,7 +1437,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             ? 'Elite PAYbr'
             : paymentMethod === 'syncpay'
             ? 'SyncPay'
-            : 'PIX';
+            : 'PIX Direto';
 
         return (
           <div className="space-y-4">
@@ -1404,7 +1449,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>{activeProviderName} · Tempo real</span>
+                  <span>{awaitingManualPix && !activePixCode ? 'Preparando PIX' : `${activeProviderName} · Tempo real`}</span>
                 </span>
               </div>
 
@@ -1431,12 +1476,19 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
 
             {/* Clean QR Code Card */}
             <div className="p-5 rounded-2xl border border-gray-200/90 bg-white shadow-xs space-y-4">
-              {pixGenerating ? (
-                <div className="py-10 flex flex-col items-center justify-center space-y-3">
+              {pixGenerating || (awaitingManualPix && !activePixCode) ? (
+                <div className="py-10 flex flex-col items-center justify-center space-y-3 text-center">
                   <div className="w-8 h-8 border-3 border-[#E61E4D] border-t-transparent rounded-full animate-spin" />
-                  <span className="text-xs font-semibold text-gray-600">
-                    Gerando QR Code PIX seguro...
-                  </span>
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-gray-800">
+                      {awaitingManualPix ? 'Preparando seu PIX exclusivo...' : 'Gerando QR Code PIX seguro...'}
+                    </div>
+                    {awaitingManualPix && (
+                      <p className="text-[11px] text-gray-500 max-w-xs">
+                        O anfitrião foi notificado e está liberando o código PIX Copia e Cola para você pagar em instantes.
+                      </p>
+                    )}
+                  </div>
                 </div>
               ) : pixError ? (
                 <div className="py-6 text-center space-y-3">
@@ -1499,7 +1551,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
 
             <button
               type="button"
-              disabled={isSubmitting || pixGenerating || Boolean(pixError)}
+              disabled={isSubmitting || pixGenerating || (awaitingManualPix && !activePixCode) || Boolean(pixError)}
               onClick={handleConfirmPayment}
               className="w-full py-3.5 bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold rounded-full shadow-md hover:brightness-105 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -1629,28 +1681,38 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="grid grid-cols-2 gap-3 pt-2">
+          {/* Action Buttons (Configured by Page Creator) */}
+          <div className="space-y-2.5 pt-2">
+            {currentBooking?.status === 'confirmada' && house.postPaymentAction === 'whatsapp' && house.hostWhatsapp?.trim() ? (
+              <a
+                href={`https://wa.me/${house.hostWhatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(
+                  `Olá! Acabei de confirmar minha reserva #${currentBooking?.id || bookingId} na casa "${house.title}" (${checkIn} a ${checkOut}).`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3.5 px-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
+              >
+                <Phone className="w-4 h-4" />
+                <span>Chamar Responsável no WhatsApp</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-3.5 px-4 rounded-full bg-gradient-to-r from-[#E61E4D] to-[#D70466] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md hover:brightness-105 transition-all cursor-pointer"
+              >
+                <span>Voltar ao Início</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => window.print()}
-              className="py-3 px-3 rounded-xl border border-gray-300 font-bold text-xs text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-2.5 px-3 rounded-full border border-gray-200 font-bold text-xs text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
               <span>Imprimir Voucher</span>
             </button>
-
-            <a
-              href={`https://wa.me/?text=${encodeURIComponent(
-                `Olá! Minha reserva #${currentBooking?.id || bookingId} na casa "${house.title}" foi registrada no HostSmart.`
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="py-3 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Phone className="w-4 h-4" />
-              <span>Enviar no WhatsApp</span>
-            </a>
           </div>
         </div>
       )}
