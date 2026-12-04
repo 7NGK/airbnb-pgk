@@ -44,6 +44,7 @@ import { BookingStatus, CreatorPermissionStatus, HouseListing, LeadBooking } fro
 import { ASSETS } from '../../utils/assets';
 import { createElitePayPix } from '../../services/elitePayService';
 import { createUniaoPayPix } from '../../services/uniaoPayService';
+import { createSyncPayPix } from '../../services/syncPayService';
 import {
   formatCpf,
   formatWhatsapp,
@@ -288,10 +289,30 @@ export const AdminDashboard: React.FC = () => {
       });
     }
 
+    // 4.5. Test SyncPay if enabled
+    if (paymentSettings.syncPay?.enabled) {
+      const spRes = await createSyncPayPix({
+        clientId: paymentSettings.syncPay.clientId || '',
+        clientSecret: paymentSettings.syncPay.clientSecret || '',
+        amount: 1.0,
+        description: 'Teste Real Admin Supremo - SyncPay',
+        external_id: `admin_test_sp_${Date.now()}`,
+        webhook_url: paymentSettings.syncPay.webhookUrl,
+      });
+      checks.push({
+        label: 'Gateway SyncPay (PIX)',
+        ok: spRes.success && Boolean(spRes.pix_code),
+        detail: spRes.isSimulated
+          ? `Simulação ativa (${spRes.transaction_id}). Configure client_id e client_secret para produção.`
+          : `PIX real gerado com sucesso! ID: ${spRes.transaction_id}`,
+      });
+    }
+
     // 5. Fallback / Manual PIX & Card
     const hasAnyPayment =
       Boolean(paymentSettings.elitePay?.enabled) ||
       Boolean(paymentSettings.uniaoPay?.enabled) ||
+      Boolean(paymentSettings.syncPay?.enabled) ||
       Boolean(paymentSettings.pix?.enabled) ||
       Boolean(paymentSettings.creditCard?.enabled);
     checks.push({

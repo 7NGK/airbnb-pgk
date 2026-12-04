@@ -166,6 +166,9 @@ function redactPublicStore(store: SyncStore): SyncStore {
             elitePay: store.paymentSettings.elitePay
               ? { ...store.paymentSettings.elitePay, apiKey: undefined, apiSecret: undefined }
               : undefined,
+            syncPay: store.paymentSettings.syncPay
+              ? { ...store.paymentSettings.syncPay, clientId: undefined, clientSecret: undefined }
+              : undefined,
           },
         }
       : {}),

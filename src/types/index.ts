@@ -13,7 +13,8 @@ export type PaymentStatus =
   | 'recusado'
   | 'estornado';
 
-export type PaymentMethod = 'pix' | 'uniaopay' | 'elitepay' | 'cartao' | 'transferencia';
+export type PaymentMethod = 'pix' | 'uniaopay' | 'elitepay' | 'syncpay' | 'cartao' | 'transferencia';
+export type PixGatewayId = 'uniaopay' | 'elitepay' | 'syncpay';
 
 export type CreatorPermissionStatus = 'none' | 'pending' | 'approved' | 'blocked';
 
@@ -218,10 +219,23 @@ export interface ElitePayConfig {
   lastStatus?: 'connected' | 'error' | 'pending';
 }
 
+export interface SyncPayConfig {
+  enabled: boolean;
+  clientId: string;
+  clientSecret: string;
+  webhookUrl: string;
+  autoApproveOnWebhook: boolean;
+  lastTestedAt?: string;
+  lastStatus?: 'connected' | 'error' | 'pending';
+}
+
 export interface PaymentSettings {
-  preferredPixGateway?: 'uniaopay' | 'elitepay' | 'both' | 'manual';
+  preferredPixGateway?: 'uniaopay' | 'elitepay' | 'syncpay' | 'both' | 'manual';
+  gatewayPriority?: PixGatewayId[];
+  autoFallback?: boolean;
   uniaoPay: UniaoPayConfig;
   elitePay: ElitePayConfig;
+  syncPay: SyncPayConfig;
   pix: {
     enabled: boolean;
     keyType: 'cpf' | 'cnpj' | 'email' | 'phone' | 'random';

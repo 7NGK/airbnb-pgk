@@ -167,6 +167,35 @@ export async function getElitePayBalance(apiKey: string, apiSecret: string): Pro
   }
 }
 
+export async function getElitePayFees(
+  apiKey: string,
+  apiSecret: string
+): Promise<{
+  success: boolean;
+  deposito?: { percentual: number; fixo: number; minimo: number; limitePorTransacao: number; formula?: string };
+  saque?: { percentual: number; fixo: number; minimo: number; limitePorTransacao: number; formula?: string };
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/payments/elitepay/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'fees', apiKey, apiSecret }),
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      return {
+        success: true,
+        deposito: data.deposito,
+        saque: data.saque,
+      };
+    }
+    return { success: false, error: data.error || 'Falha ao consultar taxas Elite PAYbr' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Erro de rede ao consultar taxas' };
+  }
+}
+
 export async function checkElitePayStatus(
   apiKey: string,
   apiSecret: string,

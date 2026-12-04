@@ -38,6 +38,19 @@ export default async function handler(req: any, res: any) {
       return res.status(balanceRes.status).json(data);
     }
 
+    if (action === 'fees') {
+      const feesRes = await fetch('https://api.elitepaybr.com/api/v1/taxas?valor=100.00', {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-client-id': clientId,
+          'x-client-secret': clientSecret,
+        },
+      });
+      const data = await feesRes.json().catch(() => ({}));
+      return res.status(feesRes.status).json(data);
+    }
+
     if (!transactionId) {
       return res.status(400).json({ success: false, error: 'transactionId é obrigatório.' });
     }

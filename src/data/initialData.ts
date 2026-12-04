@@ -317,6 +317,8 @@ export const INITIAL_LEADS: LeadBooking[] = [];
 
 export const INITIAL_PAYMENT_SETTINGS: PaymentSettings = {
   preferredPixGateway: 'both',
+  gatewayPriority: ['uniaopay', 'elitepay', 'syncpay'],
+  autoFallback: true,
   uniaoPay: {
     enabled: true,
     apiKey: 'up_live_4dfac754f54c28d4f692fa1f58752e66354a36346c589cac',
@@ -329,6 +331,14 @@ export const INITIAL_PAYMENT_SETTINGS: PaymentSettings = {
     apiKey: '',
     apiSecret: '',
     endpointUrl: 'https://api.elitepaybr.com/api/v1/deposit',
+    webhookUrl: '',
+    autoApproveOnWebhook: true,
+    lastStatus: 'pending',
+  },
+  syncPay: {
+    enabled: false,
+    clientId: '',
+    clientSecret: '',
     webhookUrl: '',
     autoApproveOnWebhook: true,
     lastStatus: 'pending',

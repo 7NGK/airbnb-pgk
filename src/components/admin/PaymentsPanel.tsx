@@ -18,11 +18,16 @@ import {
   Clock,
   KeyRound,
   Lock,
+  ArrowUp,
+  ArrowDown,
+  RefreshCw,
+  Activity,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { PaymentMethod, PaymentSettings } from '../../types';
+import { PaymentMethod, PaymentSettings, PixGatewayId } from '../../types';
 import { createUniaoPayPix } from '../../services/uniaoPayService';
-import { createElitePayPix, DEFAULT_ELITE_PAY_ENDPOINT, getElitePayBalance } from '../../services/elitePayService';
+import { createElitePayPix, DEFAULT_ELITE_PAY_ENDPOINT, getElitePayBalance, getElitePayFees } from '../../services/elitePayService';
+import { checkSyncPayHealth, createSyncPayPix } from '../../services/syncPayService';
 import { calculateStayPricing, findNextAvailableDates } from '../../utils/bookingIntelligence';
 import { CustomCheckbox } from '../ui/CustomCheckbox';
 import { CustomSelect } from '../ui/CustomSelect';
@@ -42,6 +47,100 @@ export const PaymentsPanel: React.FC = () => {
   const [testingElitePay, setTestingElitePay] = useState(false);
   const [eliteTestResult, setEliteTestResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
   const [copiedEliteWebhook, setCopiedEliteWebhook] = useState(false);
+  const [testingSyncPay, setTestingSyncPay] = useState(false);
+  const [syncTestResult, setSyncTestResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
+  const [copiedSyncWebhook, setCopiedSyncWebhook] = useState(false);
+  const [detectingGateways, setDetectingGateways] = useState(false);
+  const [eliteLiveFees, setEliteLiveFees] = useState<{
+    percentual: number;
+    fixo: number;
+    minimo: number;
+    limitePorTransacao: number;
+    formula?: string;
+  } | null>(null);
+  const [uniaoLiveFeeInfo, setUniaoLiveFeeInfo] = useState<{ fee?: number; net?: number } | null>(null);
+
+  const priorityList: PixGatewayId[] =
+    settings.gatewayPriority && settings.gatewayPriority.length === 3
+      ? settings.gatewayPriority
+      : ['uniaopay', 'elitepay', 'syncpay'];
+
+  const moveGatewayPriority = (id: PixGatewayId, dir: -1 | 1) => {
+    const idx = priorityList.indexOf(id);
+    const targetIdx = idx + dir;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= priorityList.length) return;
+    const next = [...priorityList];
+    [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+    setSettings((prev) => ({
+      ...prev,
+      gatewayPriority: next,
+      preferredPixGateway: next[0],
+    }));
+  };
+
+  const toggleGatewayEnabled = (id: PixGatewayId, enabled: boolean) => {
+    setSettings((prev) => ({
+      ...prev,
+      ...(id === 'uniaopay' ? { uniaoPay: { ...prev.uniaoPay, enabled } } : {}),
+      ...(id === 'elitepay' ? { elitePay: { ...prev.elitePay, enabled } } : {}),
+      ...(id === 'syncpay' ? { syncPay: { ...(prev.syncPay || {}), enabled } as any } : {}),
+    }));
+  };
+
+  const handleAutoDetectOnlineGateways = async () => {
+    setDetectingGateways(true);
+    const nowIso = new Date().toISOString();
+    let nextUniaoStatus = settings.uniaoPay?.lastStatus || 'pending';
+    let nextEliteStatus = settings.elitePay?.lastStatus || 'pending';
+    let nextSyncStatus = settings.syncPay?.lastStatus || 'pending';
+
+    // 1. Check União 7 Pay
+    if (settings.uniaoPay?.enabled && settings.uniaoPay?.apiKey?.trim()) {
+      const up = await createUniaoPayPix({
+        apiKey: settings.uniaoPay.apiKey,
+        amount: 1.0,
+        description: 'Health Check União 7 Pay',
+        external_id: `hc_up_${Date.now()}`,
+      });
+      nextUniaoStatus = up.success && !up.isSimulated ? 'connected' : up.success ? 'connected' : 'error';
+      if (up.fee !== undefined || up.net !== undefined) {
+        setUniaoLiveFeeInfo({ fee: up.fee, net: up.net });
+      }
+    } else if (!settings.uniaoPay?.apiKey?.trim()) {
+      nextUniaoStatus = 'pending';
+    }
+
+    // 2. Check Elite PAYbr (real /api/v1/taxas)
+    if (settings.elitePay?.enabled && settings.elitePay?.apiKey?.trim() && settings.elitePay?.apiSecret?.trim()) {
+      const feesRes = await getElitePayFees(settings.elitePay.apiKey, settings.elitePay.apiSecret);
+      if (feesRes.success && feesRes.deposito) {
+        nextEliteStatus = 'connected';
+        setEliteLiveFees(feesRes.deposito);
+      } else {
+        nextEliteStatus = 'error';
+      }
+    } else if (!settings.elitePay?.apiKey?.trim()) {
+      nextEliteStatus = 'pending';
+    }
+
+    // 3. Check SyncPay (real OAuth2 /auth-token)
+    if (settings.syncPay?.enabled && settings.syncPay?.clientId?.trim() && settings.syncPay?.clientSecret?.trim()) {
+      const sp = await checkSyncPayHealth(settings.syncPay.clientId, settings.syncPay.clientSecret);
+      nextSyncStatus = sp.online ? 'connected' : 'error';
+    } else if (!settings.syncPay?.clientId?.trim()) {
+      nextSyncStatus = 'pending';
+    }
+
+    const updated: PaymentSettings = {
+      ...settings,
+      uniaoPay: { ...settings.uniaoPay, lastStatus: nextUniaoStatus as any, lastTestedAt: nowIso },
+      elitePay: { ...settings.elitePay, lastStatus: nextEliteStatus as any, lastTestedAt: nowIso },
+      syncPay: { ...(settings.syncPay || {}), lastStatus: nextSyncStatus as any, lastTestedAt: nowIso } as any,
+    };
+    setSettings(updated);
+    updatePaymentSettings(updated);
+    setDetectingGateways(false);
+  };
 
   // Interactive 100% Real Final-Step Preview State
   const [previewStep, setPreviewStep] = useState<3 | 4>(3);
@@ -108,57 +207,146 @@ export const PaymentsPanel: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Form Settings (2 cols on lg) */}
         <div className="lg:col-span-2 space-y-6">
-          {/* FLEXIBLE GATEWAY ORCHESTRATOR */}
-          <div className="p-5 bg-white dark:bg-[#131c2e] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
-            <div className="flex items-center justify-between gap-2">
+          {/* INTELLIGENT GATEWAY PRIORITY & AUTO-HEALTH ORCHESTRATOR */}
+          <div className="p-5 bg-white dark:bg-[#131c2e] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-[#E61E4D]" />
-                  Orquestrador Flexível de Gateways
+                  <Activity className="w-4 h-4 text-[#E61E4D]" />
+                  Orquestrador Inteligente: Principal, Secundária & Terceira
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Escolha de forma inteligente quais gateways ficam disponíveis e qual tem prioridade no checkout do lead.
+                  Ative ou desative gateways, defina a ordem de prioridade (1ª, 2ª, 3ª) e detecte automaticamente quais estão online e prontas.
                 </p>
               </div>
+              <button
+                type="button"
+                disabled={detectingGateways}
+                onClick={handleAutoDetectOnlineGateways}
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${detectingGateways ? 'animate-spin' : ''}`} />
+                <span>{detectingGateways ? 'Detectando...' : 'Detectar Gateways Online'}</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { id: 'both' as const, label: 'União 7 + Elite Pay', desc: 'Ambos no checkout' },
-                { id: 'uniaopay' as const, label: 'Priorizar União 7 Pay', desc: 'Gateway principal' },
-                { id: 'elitepay' as const, label: 'Priorizar Elite Pay', desc: 'Gateway principal' },
-                { id: 'manual' as const, label: 'Apenas PIX Manual', desc: 'Chave direta' },
-              ].map((opt) => {
-                const active = (settings.preferredPixGateway || 'both') === opt.id;
+            <div className="space-y-2">
+              {priorityList.map((gwId, idx) => {
+                const isUniao = gwId === 'uniaopay';
+                const isElite = gwId === 'elitepay';
+                const gwEnabled = isUniao
+                  ? settings.uniaoPay?.enabled
+                  : isElite
+                  ? settings.elitePay?.enabled
+                  : settings.syncPay?.enabled;
+                const hasCreds = isUniao
+                  ? Boolean(settings.uniaoPay?.apiKey?.trim())
+                  : isElite
+                  ? Boolean(settings.elitePay?.apiKey?.trim() && settings.elitePay?.apiSecret?.trim())
+                  : Boolean(settings.syncPay?.clientId?.trim() && settings.syncPay?.clientSecret?.trim());
+                const rawStatus = isUniao
+                  ? settings.uniaoPay?.lastStatus
+                  : isElite
+                  ? settings.elitePay?.lastStatus
+                  : settings.syncPay?.lastStatus;
+                const isOnlineReady = Boolean(gwEnabled && hasCreds && rawStatus !== 'error');
+
+                const gwName = isUniao ? 'União 7 Pay' : isElite ? 'Elite PAYbr' : 'SyncPay';
+                const rankLabel = idx === 0 ? '1ª Principal' : idx === 1 ? '2ª Secundária' : '3ª Terceira';
+
                 return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        preferredPixGateway: opt.id,
-                        uniaoPay: {
-                          ...prev.uniaoPay,
-                          enabled: opt.id === 'both' || opt.id === 'uniaopay' ? true : opt.id === 'manual' ? false : prev.uniaoPay.enabled,
-                        },
-                        elitePay: {
-                          ...prev.elitePay,
-                          enabled: opt.id === 'both' || opt.id === 'elitepay' ? true : opt.id === 'manual' ? false : prev.elitePay.enabled,
-                        },
-                      }))
-                    }
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      active
-                        ? 'border-[#E61E4D] bg-pink-500/10 text-slate-900 dark:text-white ring-1 ring-[#E61E4D]/30'
-                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+                  <div
+                    key={gwId}
+                    className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isOnlineReady
+                        ? 'bg-emerald-500/5 border-emerald-500/30'
+                        : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800'
                     }`}
                   >
-                    <div className="text-xs font-bold leading-tight">{opt.label}</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</div>
-                  </button>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase shrink-0 ${
+                          idx === 0
+                            ? 'bg-[#E61E4D] text-white'
+                            : idx === 1
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-700 text-slate-200'
+                        }`}
+                      >
+                        {rankLabel}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                          <span>{gwName}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              !gwEnabled
+                                ? 'bg-slate-500/15 text-slate-400'
+                                : isOnlineReady
+                                ? 'bg-emerald-500/15 text-emerald-500'
+                                : rawStatus === 'error'
+                                ? 'bg-rose-500/15 text-rose-500'
+                                : 'bg-amber-500/15 text-amber-500'
+                            }`}
+                          >
+                            {!gwEnabled
+                              ? 'Desativada'
+                              : isOnlineReady
+                              ? 'Online & Pronta'
+                              : rawStatus === 'error'
+                              ? 'Erro de Conexão'
+                              : 'Falta Credencial'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveGatewayPriority(gwId, -1)}
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-white hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                        title="Subir prioridade"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === priorityList.length - 1}
+                        onClick={() => moveGatewayPriority(gwId, 1)}
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-white hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                        title="Descer prioridade"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleGatewayEnabled(gwId, !gwEnabled)}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          gwEnabled
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-slate-700 hover:bg-slate-600 text-slate-200'
+                        }`}
+                      >
+                        {gwEnabled ? 'Ativa' : 'Ativar'}
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
+            </div>
+
+            <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <CustomCheckbox
+                checked={settings.autoFallback ?? true}
+                onChange={(checked) => setSettings((prev) => ({ ...prev, autoFallback: checked }))}
+                label={
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Failover Automático Inteligente (se a 1ª Principal falhar, usa automaticamente a 2ª ou 3ª online)
+                  </span>
+                }
+              />
             </div>
           </div>
 
@@ -192,6 +380,26 @@ export const PaymentsPanel: React.FC = () => {
                 }
                 label={<span className="text-xs font-bold text-slate-700 dark:text-slate-200">Ativo</span>}
               />
+            </div>
+
+            {/* Real Gateway Info & Fees Grid (União 7 Pay) */}
+            <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-pink-100 dark:border-slate-800 text-[11px]">
+              <div>
+                <span className="text-slate-400 block text-[10px] font-bold uppercase">Liquidação</span>
+                <strong className="text-slate-800 dark:text-white">PIX Instantâneo</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] font-bold uppercase">Taxa Real (Últ. Teste)</span>
+                <strong className="text-slate-800 dark:text-white font-mono">
+                  {uniaoLiveFeeInfo?.fee !== undefined
+                    ? `R$ ${uniaoLiveFeeInfo.fee.toFixed(2)}`
+                    : 'Retornada na cobrança'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] font-bold uppercase">Auth / API</span>
+                <strong className="text-emerald-500 font-mono">x-api-key</strong>
+              </div>
             </div>
 
             {/* API Key Input */}
@@ -506,7 +714,7 @@ export const PaymentsPanel: React.FC = () => {
                   <span>{testingElitePay ? 'Conectando...' : 'Testar Depósito PIX (R$ 1,00)'}</span>
                 </button>
 
-                <button
+                  <button
                   type="button"
                   disabled={testingElitePay}
                   onClick={async () => {
@@ -528,6 +736,35 @@ export const PaymentsPanel: React.FC = () => {
                 >
                   <span>Consultar Saldo</span>
                 </button>
+
+                <button
+                  type="button"
+                  disabled={testingElitePay}
+                  onClick={async () => {
+                    setTestingElitePay(true);
+                    setEliteTestResult(null);
+                    const fees = await getElitePayFees(
+                      settings.elitePay?.apiKey || '',
+                      settings.elitePay?.apiSecret || ''
+                    );
+                    if (fees.success && fees.deposito) {
+                      setEliteLiveFees(fees.deposito);
+                      setEliteTestResult({
+                        success: true,
+                        message: `Taxas reais carregadas: ${fees.deposito.percentual}% + R$ ${fees.deposito.fixo.toFixed(2)} (Mín. R$ ${fees.deposito.minimo.toFixed(2)} / Máx. R$ ${fees.deposito.limitePorTransacao.toLocaleString('pt-BR')})`,
+                      });
+                    } else {
+                      setEliteTestResult({
+                        success: false,
+                        message: fees.error || 'Não foi possível consultar taxas na Elite PAYbr.',
+                      });
+                    }
+                    setTestingElitePay(false);
+                  }}
+                  className="px-3.5 py-2 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <span>Consultar Taxas Reais</span>
+                </button>
               </div>
 
               <CustomCheckbox
@@ -546,6 +783,31 @@ export const PaymentsPanel: React.FC = () => {
               />
             </div>
 
+            {eliteLiveFees && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-indigo-200 dark:border-slate-800 text-[11px]">
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Taxa Depósito</span>
+                  <strong className="text-indigo-500 font-mono">
+                    {eliteLiveFees.percentual}% + R$ {eliteLiveFees.fixo.toFixed(2)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Mínimo PIX</span>
+                  <strong className="text-slate-800 dark:text-white font-mono">R$ {eliteLiveFees.minimo.toFixed(2)}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Limite / Transação</span>
+                  <strong className="text-slate-800 dark:text-white font-mono">
+                    R$ {eliteLiveFees.limitePorTransacao.toLocaleString('pt-BR')}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Fórmula</span>
+                  <strong className="text-slate-600 dark:text-slate-300 truncate block">{eliteLiveFees.formula || 'Ao vivo'}</strong>
+                </div>
+              </div>
+            )}
+
             {eliteTestResult && (
               <div
                 className={`p-3 rounded-xl text-xs flex items-start gap-2 border ${
@@ -557,6 +819,196 @@ export const PaymentsPanel: React.FC = () => {
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
                   <strong className="block font-bold">{eliteTestResult.message}</strong>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* SYNCPAY SECTION (GATEWAY OAUTH2 CASH-IN) */}
+          <div className="p-5 bg-gradient-to-br from-white via-cyan-50/30 to-slate-50 dark:from-[#131c2e] dark:via-[#111e2b] dark:to-[#131c2e] rounded-2xl border-2 border-cyan-200/80 dark:border-cyan-500/35 shadow-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-cyan-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-600 to-sky-500 text-white flex items-center justify-center shadow-md shadow-cyan-500/20">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">SyncPay (Gateway PIX OAuth2)</h3>
+                    <span className="text-[10px] font-bold uppercase bg-cyan-100 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 px-2 py-0.5 rounded-full">
+                      {settings.syncPay?.enabled ? 'Ativa' : 'Opcional'}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Cash-In via Bearer Auth (`api.syncpayments.com.br`) com PIX Copia e Cola e Webhook
+                  </span>
+                </div>
+              </div>
+
+              <CustomCheckbox
+                checked={settings.syncPay?.enabled ?? false}
+                onChange={(checked) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    syncPay: { ...(prev.syncPay || {}), enabled: checked } as any,
+                  }))
+                }
+                label={<span className="text-xs font-bold text-slate-700 dark:text-slate-200">Ativo</span>}
+              />
+            </div>
+
+            {/* Real API Rules Card */}
+            <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-cyan-100 dark:border-slate-800 text-[11px]">
+              <div>
+                <span className="text-slate-400 block text-[10px] font-bold uppercase">Mínimo PIX</span>
+                <strong className="text-slate-800 dark:text-white font-mono">R$ 1,00</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] font-bold uppercase">Autenticação</span>
+                <strong className="text-cyan-500 font-mono">Bearer (Cache 1h)</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] font-bold uppercase">Limite API</span>
+                <strong className="text-slate-700 dark:text-slate-200 font-mono">500 req/min</strong>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
+                  <Key className="w-3.5 h-3.5 text-cyan-500" />
+                  client_id SyncPay *
+                </label>
+                <input
+                  type="text"
+                  placeholder="Insira seu client_id da SyncPay..."
+                  value={settings.syncPay?.clientId || ''}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      syncPay: { ...(prev.syncPay || {}), clientId: e.target.value } as any,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono font-semibold focus:ring-2 focus:ring-cyan-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+                  client_secret SyncPay *
+                </label>
+                <input
+                  type="password"
+                  placeholder="Insira seu client_secret da SyncPay..."
+                  value={settings.syncPay?.clientSecret || ''}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      syncPay: { ...(prev.syncPay || {}), clientSecret: e.target.value } as any,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:ring-2 focus:ring-cyan-500 outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                  Webhook URL SyncPay
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = settings.syncPay?.webhookUrl || `${window.location.origin}/api/webhooks/syncpay`;
+                    navigator.clipboard?.writeText(url);
+                    setCopiedSyncWebhook(true);
+                    setTimeout(() => setCopiedSyncWebhook(false), 2000);
+                  }}
+                  className="text-[11px] text-cyan-500 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>{copiedSyncWebhook ? 'Copiada!' : 'Copiar URL'}</span>
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder={`${window.location.origin}/api/webhooks/syncpay`}
+                value={settings.syncPay?.webhookUrl || ''}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    syncPay: { ...(prev.syncPay || {}), webhookUrl: e.target.value } as any,
+                  }))
+                }
+                className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:ring-2 focus:ring-cyan-500 outline-none"
+              />
+            </div>
+
+            <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-cyan-100 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={testingSyncPay}
+                onClick={async () => {
+                  setTestingSyncPay(true);
+                  setSyncTestResult(null);
+                  try {
+                    const res = await createSyncPayPix({
+                      clientId: settings.syncPay?.clientId || '',
+                      clientSecret: settings.syncPay?.clientSecret || '',
+                      amount: 1.0,
+                      description: 'Teste de Conexão SyncPay',
+                      external_id: `sp_test_${Date.now()}`,
+                      webhook_url: settings.syncPay?.webhookUrl,
+                    });
+                    setSyncTestResult({
+                      success: res.success,
+                      message: res.isSimulated
+                        ? `Simulação local gerada (${res.transaction_id}). Informe client_id e client_secret para produção.`
+                        : `PIX SyncPay gerado! Identificador: ${res.transaction_id}`,
+                      data: res,
+                    });
+                  } catch (err: any) {
+                    setSyncTestResult({
+                      success: false,
+                      message: err?.message || 'Erro ao testar SyncPay.',
+                    });
+                  } finally {
+                    setTestingSyncPay(false);
+                  }
+                }}
+                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                <Zap className={`w-3.5 h-3.5 ${testingSyncPay ? 'animate-spin' : ''}`} />
+                <span>{testingSyncPay ? 'Autenticando...' : 'Testar Auth & Cash-In (R$ 1,00)'}</span>
+              </button>
+
+              <CustomCheckbox
+                checked={settings.syncPay?.autoApproveOnWebhook ?? true}
+                onChange={(checked) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    syncPay: { ...(prev.syncPay || {}), autoApproveOnWebhook: checked } as any,
+                  }))
+                }
+                label={
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Aprovar reserva automaticamente ao receber webhook
+                  </span>
+                }
+              />
+            </div>
+
+            {syncTestResult && (
+              <div
+                className={`p-3 rounded-xl text-xs flex items-start gap-2 border ${
+                  syncTestResult.success
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-red-50 text-red-800 border-red-200'
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block font-bold">{syncTestResult.message}</strong>
                 </div>
               </div>
             )}
@@ -898,8 +1350,8 @@ export const PaymentsPanel: React.FC = () => {
             {/* Step 3 Preview */}
             {previewStep === 3 ? (
               <div className="p-4 space-y-3.5">
-                {/* 4-Method Selector */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {/* 5-Method Selector */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPreviewMethod('uniaopay')}
@@ -924,6 +1376,19 @@ export const PaymentsPanel: React.FC = () => {
                   >
                     <Zap className="w-4 h-4 text-indigo-500" />
                     <span className="text-[10px] leading-tight">Elite Pay</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMethod('syncpay')}
+                    className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center transition-all cursor-pointer ${
+                      previewMethod === 'syncpay'
+                        ? 'border-cyan-500 bg-cyan-50/70 text-cyan-700 font-bold'
+                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                    } ${!settings.syncPay?.enabled ? 'opacity-40' : ''}`}
+                  >
+                    <Zap className="w-4 h-4 text-cyan-500" />
+                    <span className="text-[10px] leading-tight">SyncPay</span>
                   </button>
 
                   <button
@@ -1060,6 +1525,53 @@ export const PaymentsPanel: React.FC = () => {
                     >
                       {previewCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{previewCopied ? 'Copiado!' : 'Copiar Código PIX Elite Pay'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {previewMethod === 'syncpay' && (
+                  <div className="p-3 bg-gradient-to-b from-cyan-50/60 to-slate-50 border border-cyan-200 rounded-2xl space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-gray-900 uppercase flex items-center gap-1">
+                        <Zap className="w-3.5 h-3.5 text-cyan-600" />
+                        SyncPay PIX
+                      </span>
+                      <span className="text-xs font-extrabold text-cyan-600 font-mono">
+                        R$ {previewTotal.toLocaleString('pt-BR')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[10px] bg-white p-2 rounded-lg border border-gray-200 text-gray-500">
+                      <span>Estadia ({previewNights} noites):</span>
+                      <strong className="font-mono text-gray-800">
+                        {previewDates.checkIn} → {previewDates.checkOut}
+                      </strong>
+                    </div>
+
+                    <div className="flex flex-col items-center justify-center p-2.5 bg-white rounded-xl border border-gray-200">
+                      <div className="w-28 h-28 border-2 border-dashed border-cyan-400/50 rounded-xl flex flex-col items-center justify-center p-2 text-center bg-cyan-50/30">
+                        <QrCode className="w-10 h-10 text-cyan-600 mb-1" />
+                        <span className="text-[10px] font-bold text-gray-900">PIX Copia e Cola SyncPay</span>
+                      </div>
+                      <span className="text-[10px] text-gray-400 mt-1.5">
+                        {settings.syncPay?.clientId ? 'Credenciais SyncPay configuradas' : 'Configure client_id e client_secret ao lado'}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const code = syncTestResult?.data?.pix_code || settings.pix.copyPasteCode || settings.pix.pixKey;
+                        if (code) {
+                          navigator.clipboard?.writeText(code);
+                          setPreviewCopied(true);
+                          setTimeout(() => setPreviewCopied(false), 1800);
+                        }
+                      }}
+                      className="w-full py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {previewCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{previewCopied ? 'Copiado!' : 'Copiar Código PIX SyncPay'}</span>
                     </button>
                   </div>
                 )}

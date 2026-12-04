@@ -33,6 +33,7 @@ import {
   searchAddressSuggestions,
 } from '../../services/cepService';
 import { createElitePayPix, ElitePayPixResponse } from '../../services/elitePayService';
+import { createSyncPayPix, SyncPayPixResponse } from '../../services/syncPayService';
 import {
   validateFullName,
   validateCpf,
@@ -131,30 +132,31 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
   const streetSearchTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Step 3: Payment & Gateways Orchestrator (União 7 Pay / Elite Pay / PIX Manual / Cartão)
-  const gatewayPref = paymentSettings.preferredPixGateway || 'both';
-  const isUniaoEnabled =
-    Boolean(paymentSettings.uniaoPay?.enabled) && gatewayPref !== 'elitepay' && gatewayPref !== 'manual';
-  const isEliteEnabled =
-    Boolean(paymentSettings.elitePay?.enabled) && gatewayPref !== 'uniaopay' && gatewayPref !== 'manual';
+  // Step 3: Intelligent Priority & Auto-Health Gateways Orchestrator
+  const priorityOrder = paymentSettings.gatewayPriority && paymentSettings.gatewayPriority.length > 0
+    ? paymentSettings.gatewayPriority
+    : (['uniaopay', 'elitepay', 'syncpay'] as const);
+
+  const isGatewayEnabledAndReady = (gw: 'uniaopay' | 'elitepay' | 'syncpay') => {
+    if (gw === 'uniaopay') return Boolean(paymentSettings.uniaoPay?.enabled) && paymentSettings.uniaoPay?.lastStatus !== 'error';
+    if (gw === 'elitepay') return Boolean(paymentSettings.elitePay?.enabled) && paymentSettings.elitePay?.lastStatus !== 'error';
+    return Boolean(paymentSettings.syncPay?.enabled) && paymentSettings.syncPay?.lastStatus !== 'error';
+  };
+
+  const orderedPixGateways = priorityOrder.filter(isGatewayEnabledAndReady);
+  const isUniaoEnabled = orderedPixGateways.includes('uniaopay');
+  const isEliteEnabled = orderedPixGateways.includes('elitepay');
+  const isSyncEnabled = orderedPixGateways.includes('syncpay');
   const isManualPixEnabled = Boolean(paymentSettings.pix.enabled);
   const isCardEnabled = Boolean(paymentSettings.creditCard.enabled);
 
   const availableMethods: PaymentMethod[] = [
-    ...(isUniaoEnabled ? (['uniaopay'] as PaymentMethod[]) : []),
-    ...(isEliteEnabled ? (['elitepay'] as PaymentMethod[]) : []),
+    ...orderedPixGateways,
     ...(isManualPixEnabled ? (['pix'] as PaymentMethod[]) : []),
     ...(isCardEnabled ? (['cartao'] as PaymentMethod[]) : []),
   ];
 
-  const defaultPaymentMethod: PaymentMethod =
-    gatewayPref === 'elitepay' && isEliteEnabled
-      ? 'elitepay'
-      : gatewayPref === 'uniaopay' && isUniaoEnabled
-      ? 'uniaopay'
-      : gatewayPref === 'manual' && isManualPixEnabled
-      ? 'pix'
-      : availableMethods[0] || 'pix';
+  const defaultPaymentMethod: PaymentMethod = availableMethods[0] || 'pix';
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(defaultPaymentMethod);
   const [installments, setInstallments] = useState<number>(1);
@@ -163,17 +165,19 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // União 7 Pay & Elite Pay live state
+  // União 7 Pay, Elite Pay & SyncPay live state
   const [uniaoPayData, setUniaoPayData] = useState<UniaoPayPixResponse | null>(null);
   const [uniaoPayLoading, setUniaoPayLoading] = useState(false);
   const [elitePayData, setElitePayData] = useState<ElitePayPixResponse | null>(null);
   const [elitePayLoading, setElitePayLoading] = useState(false);
+  const [syncPayData, setSyncPayData] = useState<SyncPayPixResponse | null>(null);
+  const [syncPayLoading, setSyncPayLoading] = useState(false);
 
   useEffect(() => {
     if (availableMethods.length > 0 && !availableMethods.includes(paymentMethod)) {
       setPaymentMethod(defaultPaymentMethod);
     }
-  }, [gatewayPref, isUniaoEnabled, isEliteEnabled, isManualPixEnabled, isCardEnabled]);
+  }, [isUniaoEnabled, isEliteEnabled, isSyncEnabled, isManualPixEnabled, isCardEnabled]);
 
   // Find active booking from state
   const currentBooking = leads.find((l) => l.id === bookingId) || initialBooking;
@@ -209,6 +213,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
   useEffect(() => {
     setUniaoPayData(null);
     setElitePayData(null);
+    setSyncPayData(null);
   }, [onlineChargeAmount, bookingId]);
 
   // Stream live lead form progress to Admin Dashboard in real time (only for real leads, never inside iPhone preview)
@@ -266,7 +271,20 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
     if (currentStep === 3 && paymentMethod === 'elitepay' && !elitePayData && !elitePayLoading) {
       generateElitePayCharge();
     }
-  }, [currentStep, paymentMethod, uniaoPayData, uniaoPayLoading, elitePayData, elitePayLoading]);
+    if (currentStep === 3 && paymentMethod === 'syncpay' && !syncPayData && !syncPayLoading) {
+      generateSyncPayCharge();
+    }
+  }, [currentStep, paymentMethod, uniaoPayData, uniaoPayLoading, elitePayData, elitePayLoading, syncPayData, syncPayLoading]);
+
+  const tryFailoverNextGateway = (failedGw: 'uniaopay' | 'elitepay' | 'syncpay') => {
+    if (paymentSettings.autoFallback === false) return;
+    const nextOnline = orderedPixGateways.find((g) => g !== failedGw);
+    if (nextOnline) {
+      setPaymentMethod(nextOnline);
+    } else if (isManualPixEnabled) {
+      setPaymentMethod('pix');
+    }
+  };
 
   const generateUniaoPayCharge = async () => {
     setUniaoPayLoading(true);
@@ -282,6 +300,7 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       setUniaoPayData(res);
     } catch (err) {
       console.error('Failed to generate União 7 Pay charge:', err);
+      tryFailoverNextGateway('uniaopay');
     } finally {
       setUniaoPayLoading(false);
     }
@@ -305,8 +324,34 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
       setElitePayData(res);
     } catch (err) {
       console.error('Failed to generate Elite Pay charge:', err);
+      tryFailoverNextGateway('elitepay');
     } finally {
       setElitePayLoading(false);
+    }
+  };
+
+  const generateSyncPayCharge = async () => {
+    setSyncPayLoading(true);
+    try {
+      const generatedId = bookingId || `RES-${Math.floor(1000 + Math.random() * 9000)}`;
+      const res = await createSyncPayPix({
+        clientId: paymentSettings.syncPay?.clientId || '',
+        clientSecret: paymentSettings.syncPay?.clientSecret || '',
+        amount: onlineChargeAmount,
+        description: `Reserva #${generatedId} - ${house.title}${isSplitPayment ? ' (Taxa Online)' : ''}`,
+        external_id: generatedId,
+        webhook_url: paymentSettings.syncPay?.webhookUrl,
+        customerName: fullName.trim() || undefined,
+        customerDocument: cpf.trim() || undefined,
+        customerEmail: email.trim() || undefined,
+        customerPhone: whatsapp.trim() || undefined,
+      });
+      setSyncPayData(res);
+    } catch (err) {
+      console.error('Failed to generate SyncPay charge:', err);
+      tryFailoverNextGateway('syncpay');
+    } finally {
+      setSyncPayLoading(false);
     }
   };
 
@@ -663,11 +708,23 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
             receiptUrl: receiptImage || undefined,
             receiptUploadedAt: new Date().toISOString(),
             uniaoPayTransactionId:
-              paymentMethod === 'elitepay' ? elitePayData?.transaction_id : uniaoPayData?.transaction_id,
+              paymentMethod === 'elitepay'
+                ? elitePayData?.transaction_id
+                : paymentMethod === 'syncpay'
+                ? syncPayData?.transaction_id
+                : uniaoPayData?.transaction_id,
             uniaoPayPixCode:
-              paymentMethod === 'elitepay' ? elitePayData?.pix_code : uniaoPayData?.pix_code,
+              paymentMethod === 'elitepay'
+                ? elitePayData?.pix_code
+                : paymentMethod === 'syncpay'
+                ? syncPayData?.pix_code
+                : uniaoPayData?.pix_code,
             uniaoPayQrBase64:
-              paymentMethod === 'elitepay' ? elitePayData?.qr_base64 : uniaoPayData?.qr_base64,
+              paymentMethod === 'elitepay'
+                ? elitePayData?.qr_base64
+                : paymentMethod === 'syncpay'
+                ? syncPayData?.qr_base64
+                : uniaoPayData?.qr_base64,
           },
         },
         { triggerTelegram: true }
@@ -1292,6 +1349,21 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
                 </button>
               )}
 
+              {isSyncEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('syncpay')}
+                  className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
+                    paymentMethod === 'syncpay'
+                      ? 'border-cyan-500 bg-cyan-50/60 text-cyan-700 font-bold shadow-xs'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <Zap className="w-5 h-5 text-cyan-500" />
+                  <span className="text-xs">SyncPay (PIX)</span>
+                </button>
+              )}
+
               {isManualPixEnabled && (
                 <button
                   type="button"
@@ -1479,6 +1551,62 @@ export const BookingFlowModal: React.FC<BookingFlowModalProps> = ({
 
                   <p className="text-[11px] text-gray-600 leading-relaxed text-center">
                     Após realizar a transferência via Elite Pay, o sistema confirma o pagamento via webhook e libera o seu voucher automaticamente.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* SYNCPAY SECTION */}
+          {paymentMethod === 'syncpay' && (
+            <div className="p-4 bg-gradient-to-b from-cyan-50/50 to-slate-50 border border-cyan-200 rounded-2xl space-y-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                  <Zap className="w-4 h-4 text-cyan-600" />
+                  SyncPay Gateway PIX
+                </span>
+                <span className="text-xs font-bold text-cyan-600 font-mono">
+                  R$ {onlineChargeAmount.toLocaleString('pt-BR')}
+                </span>
+              </div>
+
+              {syncPayLoading ? (
+                <div className="py-8 flex flex-col items-center justify-center space-y-2">
+                  <div className="w-7 h-7 border-3 border-cyan-600 border-t-transparent rounded-full animate-spin" />
+                  <span className="text-xs font-medium text-gray-600">
+                    Gerando cobrança PIX na SyncPay...
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between text-[11px] text-gray-500 bg-white p-2 rounded-lg border border-gray-200">
+                    <span>Identificador:</span>
+                    <strong className="font-mono text-gray-800">
+                      {syncPayData?.transaction_id || `sp_tx_${bookingId || '1020'}`}
+                    </strong>
+                  </div>
+
+                  <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-1.5">
+                    <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
+                      PIX Copia e Cola SyncPay:
+                    </div>
+                    <div className="font-mono text-[11px] text-gray-800 break-all p-2 bg-gray-50 rounded-lg max-h-20 overflow-y-auto">
+                      {syncPayData?.pix_code || 'Gerando código PIX SyncPay...'}
+                    </div>
+
+                    <button
+                      type="button"
+                      data-allow-copy="true"
+                      onClick={() => copyPixCode(syncPayData?.pix_code || '')}
+                      className="w-full py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedCode ? 'Código PIX Copiado!' : 'Copiar Código PIX'}</span>
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] text-gray-600 leading-relaxed text-center">
+                    Após realizar o pagamento via SyncPay, o sistema confirma automaticamente via webhook e libera o voucher com a senha de acesso.
                   </p>
                 </>
               )}

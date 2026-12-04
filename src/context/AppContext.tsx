@@ -226,6 +226,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...INITIAL_PAYMENT_SETTINGS.elitePay,
         ...(parsed.elitePay || {}),
       },
+      syncPay: {
+        ...INITIAL_PAYMENT_SETTINGS.syncPay,
+        ...(parsed.syncPay || {}),
+      },
+      gatewayPriority: Array.isArray(parsed.gatewayPriority) && parsed.gatewayPriority.length > 0
+        ? parsed.gatewayPriority
+        : INITIAL_PAYMENT_SETTINGS.gatewayPriority,
+      autoFallback: parsed.autoFallback ?? INITIAL_PAYMENT_SETTINGS.autoFallback,
       pix: {
         ...INITIAL_PAYMENT_SETTINGS.pix,
         ...(parsed.pix || {}),
@@ -438,6 +446,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ...(remotePay.elitePay || {}),
                 apiKey: remotePay.elitePay?.apiKey || prev.elitePay?.apiKey || '',
                 apiSecret: remotePay.elitePay?.apiSecret || prev.elitePay?.apiSecret || '',
+              },
+              syncPay: {
+                ...prev.syncPay,
+                ...(remotePay.syncPay || {}),
+                clientId: remotePay.syncPay?.clientId || prev.syncPay?.clientId || '',
+                clientSecret: remotePay.syncPay?.clientSecret || prev.syncPay?.clientSecret || '',
               },
             }));
           }
