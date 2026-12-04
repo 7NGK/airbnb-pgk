@@ -18,6 +18,7 @@ function AppContent() {
     activeView,
     setActiveView,
     siteSettings,
+    cloudSyncStatus,
   } = useApp();
 
   const [isBookingOpen, setIsBookingOpen] = useState(false);
@@ -80,33 +81,37 @@ function AppContent() {
       hasSyncedInitialUrl.current = true;
       setActiveView('creator_portal');
     } else if (routeParam) {
-      if (houses.length === 0) {
-        setIsDirectLead(true);
-        setActiveView('public_view');
-        return;
-      }
-      hasSyncedInitialUrl.current = true;
       const match = houses.find(
         (h) => getHouseRoomCode(h) === routeParam || h.slug === routeParam || h.id === routeParam
       );
       if (!match) {
+        // Wait for cloud sync before locking into "not found"
+        if (houses.length === 0 || cloudSyncStatus === 'local') {
+          setIsDirectLead(true);
+          setActiveView('public_view');
+          return;
+        }
+        hasSyncedInitialUrl.current = true;
         setBlockedSlugMessage('Este link exclusivo não existe ou foi removido pelo anfitrião.');
         setIsDirectLead(true);
         setActiveView('public_view');
-      } else if (match.status === 'draft' && !adminParam) {
-        setBlockedSlugMessage('Este anúncio está temporariamente pausado pelo anfitrião.');
-        setIsDirectLead(true);
-        setActiveView('public_view');
-      } else if (!verifyHouseAccessKey(match, keyParam) && !adminParam) {
-        setBlockedSlugMessage('Assinatura criptográfica inválida ou link adulterado.');
-        setIsDirectLead(true);
-        setActiveView('public_view');
       } else {
-        setBlockedSlugMessage(null);
-        setSelectedHouseId(match.id);
-        setActiveView('public_view');
-        if (!adminParam) {
+        hasSyncedInitialUrl.current = true;
+        if (match.status === 'draft' && !adminParam) {
+          setBlockedSlugMessage('Este anúncio está temporariamente pausado pelo anfitrião.');
           setIsDirectLead(true);
+          setActiveView('public_view');
+        } else if (!verifyHouseAccessKey(match, keyParam) && !adminParam) {
+          setBlockedSlugMessage('Assinatura criptográfica inválida ou link adulterado.');
+          setIsDirectLead(true);
+          setActiveView('public_view');
+        } else {
+          setBlockedSlugMessage(null);
+          setSelectedHouseId(match.id);
+          setActiveView('public_view');
+          if (!adminParam) {
+            setIsDirectLead(true);
+          }
         }
       }
     } else {
@@ -124,7 +129,7 @@ function AppContent() {
     if (tabParam === 'avaliacoes' || tabParam === 'reviews') {
       setShowingReviews(true);
     }
-  }, [houses, setSelectedHouseId, setActiveView]);
+  }, [houses, cloudSyncStatus, setSelectedHouseId, setActiveView]);
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans">

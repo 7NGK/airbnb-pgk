@@ -164,7 +164,14 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   }, [house?.id, isPreview, isInsideFrame, recordHouseView]);
 
   // Fallback images if list is empty
-  const images = house.images && house.images.length > 0 ? house.images : [ASSETS.DEFAULT_HOUSE_COVER];
+  const images = Array.isArray(house.images) && house.images.length > 0 ? house.images : [ASSETS.DEFAULT_HOUSE_COVER];
+  const safeRating = Number(house.rating ?? 5) || 5;
+  const safeAmenities = Array.isArray(house.amenities) ? house.amenities : [];
+  const safeHighlights = Array.isArray(house.highlights) ? house.highlights : [];
+  const safeSpecs = house.specs || { guests: 2, bedrooms: 1, beds: 1, baths: 1 };
+  const safeLocation = house.location || { address: '', city: '', state: '', country: 'Brasil', neighborhoodDescription: '' };
+  const safeHost = house.host || { name: 'Anfitrião', photoUrl: '', isSuperhost: false, experience: '', bio: '' };
+  const safeRules = house.houseRules || { checkInTime: '15:00', checkOutTime: '11:00', maxGuests: safeSpecs.guests || 2, petsAllowed: false, partiesAllowed: false, smokingAllowed: false };
 
   const scrollToPhoto = (index: number) => {
     const wrapped = (index + images.length) % images.length;
@@ -345,7 +352,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
       state: currentLeadAccount?.state || '',
       checkIn: effectiveCheckIn,
       checkOut: effectiveCheckOut,
-      guests: Math.min(house.specs.guests || 2, 2),
+      guests: Math.min(safeSpecs.guests || 2, 2),
       total: sampleTotal,
       paymentMethod: 'pix',
       updatedAt: new Date().toISOString(),
@@ -353,7 +360,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   }, [
     house.id,
     house.title,
-    house.specs.guests,
+    safeSpecs.guests,
     isPreview,
     isInsideFrame,
     liveAction,
@@ -528,7 +535,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 <span className="text-[12px] font-bold text-emerald-950 truncate">
-                  Olá, {currentLeadAccount.fullName.split(' ')[0]} · Auto-login ativo
+                  Olá, {(currentLeadAccount.fullName || 'Visitante').split(' ')[0]} · Auto-login ativo
                 </span>
               </div>
               <span className="text-[11px] font-semibold text-emerald-700 shrink-0 inline-flex items-center gap-1">
@@ -550,7 +557,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
 
           {/* Specs: 4 hóspedes · 2 quartos · 2 camas · 1 banheiro */}
           <p className="text-[14px] text-gray-600 mt-1">
-            {house.specs.guests} hóspedes · {house.specs.bedrooms} quarto{house.specs.bedrooms > 1 ? 's' : ''} · {house.specs.beds} cama{house.specs.beds > 1 ? 's' : ''} · {house.specs.baths} banheiro{house.specs.baths > 1 ? 's' : ''}
+            {safeSpecs.guests} hóspedes · {safeSpecs.bedrooms} quarto{safeSpecs.bedrooms > 1 ? 's' : ''} · {safeSpecs.beds} cama{safeSpecs.beds > 1 ? 's' : ''} · {safeSpecs.baths} banheiro{safeSpecs.baths > 1 ? 's' : ''}
           </p>
 
           {/* 3-COLUMN RATING & GUEST FAVORITE CARD (IDENTICAL TO IMAGE) */}
@@ -563,7 +570,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               title="Ver todas as avaliações"
             >
               <div className="text-[19px] font-bold text-gray-900 leading-none">
-                {house.rating.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {safeRating.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="flex items-center justify-center gap-0.5 mt-1 text-gray-900">
                 {[1, 2, 3, 4, 5].map((i) => (
@@ -660,12 +667,12 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
           <div className="mt-6 flex items-center gap-3.5">
             <div className="relative shrink-0">
               <img
-                src={house.host.photoUrl || ASSETS.HOST_JESSICA}
-                alt={house.host.name}
+                src={safeHost.photoUrl || ASSETS.HOST_JESSICA}
+                alt={safeHost.name}
                 className="w-12 h-12 rounded-full object-cover ring-1 ring-gray-200"
                 referrerPolicy="no-referrer"
               />
-              {house.host.isSuperhost && (
+              {safeHost.isSuperhost && (
                 <div
                   className="absolute -bottom-1 -right-1 w-6 h-6 flex items-center justify-center drop-shadow-sm"
                   title="Superhost Verificado"
@@ -684,11 +691,11 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
             </div>
             <div>
               <h3 className="text-[16px] font-bold text-gray-900 leading-tight">
-                Anfitriã(o): {house.host.name}
+                Anfitriã(o): {safeHost.name || 'Anfitrião'}
               </h3>
               <p className="text-[13px] text-gray-500 mt-0.5">
-                {house.host.isSuperhost ? 'Superhost · ' : ''}
-                {house.host.experience}
+                {safeHost.isSuperhost ? 'Superhost · ' : ''}
+                {safeHost.experience}
               </p>
             </div>
           </div>
@@ -718,7 +725,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
             </div>
 
             {/* Other highlights */}
-            {house.highlights.filter((h) => h.icon !== 'door').map((highlight) => (
+            {safeHighlights.filter((h) => h.icon !== 'door').map((highlight) => (
               <div key={highlight.id} className="flex items-start gap-3.5">
                 <div className="text-gray-900 mt-0.5 shrink-0">
                   <Waves className="w-5 h-5 text-gray-900" />
@@ -759,7 +766,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
           <div>
             <div className="flex items-center justify-between mb-3.5">
               <h3 className="text-[19px] font-bold text-gray-900">Onde você vai dormir</h3>
-              {house.specs.bedrooms > 1 && (
+              {safeSpecs.bedrooms > 1 && (
                 <span className="text-[11px] font-medium text-gray-400">Arraste →</span>
               )}
             </div>
@@ -768,7 +775,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               {...bedroomsDragHandlers}
               className="flex gap-3 overflow-x-auto snap-x snap-mandatory touch-pan-x pb-2 scrollbar-none cursor-grab active:cursor-grabbing select-none"
             >
-              {Array.from({ length: Math.max(1, house.specs.bedrooms) }).map((_, idx) => {
+              {Array.from({ length: Math.max(1, safeSpecs.bedrooms || 1) }).map((_, idx) => {
                 const roomImg = images[(idx + 1) % images.length] || images[0];
                 const bedDesc = idx === 0 ? '1 cama king' : idx === 1 ? '1 cama queen' : '2 camas de solteiro';
                 return (
@@ -797,14 +804,14 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
           <div>
             <h3 className="text-[19px] font-bold text-gray-900 mb-4">O que esse lugar oferece</h3>
             <div className="grid grid-cols-1 gap-3.5">
-              {(showAllAmenities ? house.amenities : house.amenities.slice(0, 7)).map((item, idx) => (
+              {(showAllAmenities ? safeAmenities : safeAmenities.slice(0, 7)).map((item, idx) => (
                 <div key={idx} className="flex items-center gap-3.5 text-[14px] text-gray-800">
                   {getAmenityIcon(item)}
                   <span>{item}</span>
                 </div>
               ))}
             </div>
-            {house.amenities.length > 7 && (
+            {safeAmenities.length > 7 && (
               <button
                 type="button"
                 onClick={() => setShowAllAmenities((v) => !v)}
@@ -812,7 +819,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               >
                 {showAllAmenities
                   ? 'Mostrar menos comodidades'
-                  : `Mostrar todas as ${house.amenities.length} comodidades`}
+                  : `Mostrar todas as ${safeAmenities.length} comodidades`}
               </button>
             )}
           </div>
@@ -1055,7 +1062,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               <div className="flex items-center gap-1.5 text-[19px] font-bold text-gray-900">
                 <Star className="w-5 h-5 fill-gray-900 text-gray-900" />
                 <span>
-                  {house.rating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} · {totalReviews} avaliações
+                  {safeRating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} · {totalReviews} avaliações
                 </span>
               </div>
               {(house.reviews || []).length > 1 && (
@@ -1135,8 +1142,8 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               <div className="flex flex-col items-center text-center flex-1">
                 <div className="relative">
                   <img
-                    src={house.host.photoUrl || ASSETS.HOST_JESSICA}
-                    alt={house.host.name}
+                    src={safeHost.photoUrl || ASSETS.HOST_JESSICA}
+                    alt={safeHost.name || 'Anfitrião'}
                     className="w-24 h-24 rounded-full object-cover ring-1 ring-gray-200"
                     referrerPolicy="no-referrer"
                   />
@@ -1145,24 +1152,24 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                   </div>
                 </div>
                 <div className="text-[20px] font-extrabold text-gray-900 mt-3 leading-tight">
-                  {house.host.name}
+                  {safeHost.name || 'Anfitrião'}
                 </div>
                 <div className="text-[12px] font-semibold text-gray-500 mt-0.5">
-                  {house.host.isSuperhost ? 'Superhost' : 'Anfitrião'}
+                  {safeHost.isSuperhost ? 'Superhost' : 'Anfitrião'}
                 </div>
               </div>
 
               <div className="w-[115px] shrink-0 divide-y divide-gray-200/80 text-left">
                 <div className="pb-2.5">
                   <div className="text-[18px] font-extrabold text-gray-900 leading-none">
-                    {house.host.totalReviewsCount ?? totalReviews}
+                    {safeHost.totalReviewsCount ?? totalReviews}
                   </div>
                   <div className="text-[10px] font-semibold text-gray-500 mt-1">avaliações</div>
                 </div>
                 <div className="py-2.5">
                   <div className="text-[18px] font-extrabold text-gray-900 leading-none flex items-center gap-1">
                     <span>
-                      {(house.host.hostRating ?? house.rating).toLocaleString('pt-BR', {
+                      {(Number(safeHost.hostRating ?? safeRating) || 5).toLocaleString('pt-BR', {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}
@@ -1172,7 +1179,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                   <div className="text-[10px] font-semibold text-gray-500 mt-1">estrelas</div>
                 </div>
                 <div className="pt-2.5">
-                  <div className="text-[13px] font-bold text-gray-900 leading-tight">{house.host.experience}</div>
+                  <div className="text-[13px] font-bold text-gray-900 leading-tight">{safeHost.experience || 'Anfitrião verificado'}</div>
                 </div>
               </div>
             </div>
@@ -1180,18 +1187,18 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
             <div className="space-y-2.5 text-[14px] text-gray-700">
               <div className="flex items-center gap-3">
                 <Briefcase className="w-5 h-5 text-gray-700 shrink-0" />
-                <span>{house.host.work || 'Anfitrião profissional · Gestão de estadias exclusivas'}</span>
+                <span>{safeHost.work || 'Anfitrião profissional · Gestão de estadias exclusivas'}</span>
               </div>
               <div className="flex items-center gap-3">
                 <Lightbulb className="w-5 h-5 text-gray-700 shrink-0" />
-                <span>{house.host.curiosity || 'Self check-in automatizado & suporte dedicado'}</span>
+                <span>{safeHost.curiosity || 'Self check-in automatizado & suporte dedicado'}</span>
               </div>
             </div>
 
             <div className="space-y-1.5 pt-1">
               <h4 className="text-[15px] font-bold text-gray-900">Informações do anfitrião</h4>
               <p className="text-[13px] text-gray-600">
-                Taxa de resposta: {house.host.responseRate || '100%'} · {house.host.responseTime || 'Responde em até 1 hora'}
+                Taxa de resposta: {safeHost.responseRate || '100%'} · {safeHost.responseTime || 'Responde em até 1 hora'}
               </p>
             </div>
 
@@ -1219,8 +1226,8 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
               <div className="flex items-start gap-3.5">
                 <DoorOpen className="w-5 h-5 text-gray-800 mt-0.5 shrink-0" />
                 <div className="text-[13px]">
-                  <div className="font-bold text-gray-900">Check-in depois das {house.houseRules.checkInTime}</div>
-                  <div className="text-gray-500">Checkout antes das {house.houseRules.checkOutTime}</div>
+                  <div className="font-bold text-gray-900">Check-in depois das {safeRules.checkInTime}</div>
+                  <div className="text-gray-500">Checkout antes das {safeRules.checkOutTime}</div>
                 </div>
               </div>
 
@@ -1230,7 +1237,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
                   <div className="text-[13px]">
                     <div className="font-bold text-gray-900">Regras da Casa</div>
                     <div className="text-gray-500">
-                      Máximo de {house.houseRules.maxGuests} hóspedes · {house.houseRules.petsAllowed ? 'Aceita pets' : 'Sem pets'} · {house.houseRules.partiesAllowed ? 'Eventos permitidos' : 'Sem festas'}
+                      Máximo de {safeRules.maxGuests} hóspedes · {safeRules.petsAllowed ? 'Aceita pets' : 'Sem pets'} · {safeRules.partiesAllowed ? 'Eventos permitidos' : 'Sem festas'}
                     </div>
                   </div>
                 </div>
@@ -1262,11 +1269,11 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
 
             {/* Location Breadcrumb Footer */}
             <div className="pt-4 border-t border-gray-100 flex flex-wrap items-center gap-1.5 text-[12px] text-gray-500">
-              <span>{house.location.country}</span>
+              <span>{safeLocation.country}</span>
               <ChevronRight className="w-3 h-3" />
-              <span>{house.location.state}</span>
+              <span>{safeLocation.state}</span>
               <ChevronRight className="w-3 h-3" />
-              <span className="font-semibold text-gray-800">{house.location.city}</span>
+              <span className="font-semibold text-gray-800">{safeLocation.city}</span>
             </div>
           </div>
         </div>
