@@ -17,6 +17,16 @@ import {
   Check,
   Info,
   Star,
+  Search,
+  Maximize2,
+  Home,
+  ShieldCheck,
+  ClipboardList,
+  Calendar,
+  AlarmClock,
+  DoorOpen,
+  Briefcase,
+  Lightbulb,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { HouseListing } from '../../types';
@@ -47,6 +57,7 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
   const [isLiked, setIsLiked] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [showFullDesc, setShowFullDesc] = useState(false);
+  const [showAllAmenities, setShowAllAmenities] = useState(false);
   const carouselRef = React.useRef<HTMLDivElement>(null);
   const isDraggingPhoto = React.useRef(false);
   const photoStartX = React.useRef(0);
@@ -516,16 +527,15 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
           {/* Hairline Divider */}
           <div className="my-6 border-b border-gray-100" />
 
-          {/* Description Section */}
+          {/* Description Section (Image 2 Style) */}
           <div>
-            <h3 className="text-[18px] font-bold text-gray-900 mb-2">Sobre este espaço</h3>
-            <p className={`text-[14px] text-gray-600 leading-relaxed ${showFullDesc ? '' : 'line-clamp-3'}`}>
+            <p className={`text-[14px] text-gray-800 leading-relaxed whitespace-pre-line ${showFullDesc ? '' : 'line-clamp-5'}`}>
               {house.description}
             </p>
             <button
               type="button"
               onClick={() => setShowFullDesc(!showFullDesc)}
-              className="mt-2 text-[13px] font-semibold text-gray-900 underline flex items-center gap-1 cursor-pointer"
+              className="mt-4 w-full py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-[14px] font-semibold text-gray-900 transition-colors cursor-pointer"
             >
               {showFullDesc ? 'Mostrar menos' : 'Mostrar mais'}
             </button>
@@ -534,138 +544,416 @@ export const HousePublicView: React.FC<HousePublicViewProps> = ({
           {/* Hairline Divider */}
           <div className="my-6 border-b border-gray-100" />
 
-          {/* Amenities Section */}
+          {/* Onde você vai dormir (Image 3 Style) */}
           <div>
-            <h3 className="text-[18px] font-bold text-gray-900 mb-3.5">O que este lugar oferece</h3>
-            <div className="grid grid-cols-1 gap-3">
-              {house.amenities.slice(0, 6).map((item, idx) => (
-                <div key={idx} className="flex items-center gap-3 text-[14px] text-gray-700">
-                  {getAmenityIcon(item)}
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Horizontal Swipeable & Draggable Quick Info Cards for Mobile Leads */}
-          <div className="mt-6">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-[15px] font-bold text-gray-900 tracking-tight">
-                Detalhes rápidos da estadia
-              </h4>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => scrollDetailsBy(-164)}
-                  className="w-7 h-7 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 flex items-center justify-center shadow-2xs active:scale-95 transition-all cursor-pointer"
-                  title="Anterior"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollDetailsBy(164)}
-                  className="w-7 h-7 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 flex items-center justify-center shadow-2xs active:scale-95 transition-all cursor-pointer"
-                  title="Próximo"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="relative">
-              <div
-                ref={detailsStripRef}
-                onPointerDown={handleDetailsPointerDown}
-                onPointerMove={handleDetailsPointerMove}
-                onPointerUp={handleDetailsPointerUp}
-                onPointerLeave={handleDetailsPointerUp}
-                className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory touch-pan-x pb-1 pr-6 scrollbar-none cursor-grab active:cursor-grabbing"
-              >
-                <div className="snap-start shrink-0 w-[152px] p-3.5 rounded-2xl bg-white border border-gray-200/90 shadow-2xs flex flex-col justify-between gap-2.5">
-                  <div className="w-7 h-7 rounded-xl bg-rose-50 text-[#E61E4D] flex items-center justify-center">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
-                      Check-in / Out
-                    </span>
-                    <div className="text-[13px] font-bold text-gray-900 mt-0.5">
-                      {house.houseRules.checkInTime} – {house.houseRules.checkOutTime}
-                    </div>
-                    <div className="text-[11px] text-gray-500 mt-0.5">Self check-in</div>
-                  </div>
-                </div>
-
-                <div className="snap-start shrink-0 w-[152px] p-3.5 rounded-2xl bg-white border border-gray-200/90 shadow-2xs flex flex-col justify-between gap-2.5">
-                  <div className="w-7 h-7 rounded-xl bg-rose-50 text-[#E61E4D] flex items-center justify-center">
-                    <CheckCircle2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
-                      Estadia Mínima
-                    </span>
-                    <div className="text-[13px] font-bold text-gray-900 mt-0.5">
-                      {house.pricing.minNights} {house.pricing.minNights === 1 ? 'noite' : 'noites'}
-                    </div>
-                    <div className="text-[11px] text-gray-500 mt-0.5">Reserva direta</div>
-                  </div>
-                </div>
-
-                <div className="snap-start shrink-0 w-[152px] p-3.5 rounded-2xl bg-white border border-gray-200/90 shadow-2xs flex flex-col justify-between gap-2.5">
-                  <div className="w-7 h-7 rounded-xl bg-slate-100 text-gray-700 flex items-center justify-center">
-                    <Info className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
-                      Capacidade
-                    </span>
-                    <div className="text-[13px] font-bold text-gray-900 mt-0.5">
-                      Até {house.specs.guests} hóspedes
-                    </div>
-                    <div className="text-[11px] text-gray-500 mt-0.5">
-                      {house.specs.bedrooms} quartos · {house.specs.baths} banh.
+            <h3 className="text-[19px] font-bold text-gray-900 mb-3.5">Onde você vai dormir</h3>
+            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 scrollbar-none">
+              {Array.from({ length: Math.max(1, house.specs.bedrooms) }).map((_, idx) => {
+                const roomImg = images[(idx + 1) % images.length] || images[0];
+                const bedDesc = idx === 0 ? '1 cama king' : idx === 1 ? '1 cama queen' : '2 camas de solteiro';
+                return (
+                  <div key={idx} className="snap-start shrink-0 w-[168px] space-y-2">
+                    <img
+                      src={roomImg}
+                      alt={`Quarto ${idx + 1}`}
+                      className="w-full h-[112px] rounded-xl object-cover bg-gray-100"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div>
+                      <div className="text-[14px] font-bold text-gray-900">Quarto {idx + 1}</div>
+                      <div className="text-[12px] text-gray-500">{bedDesc}</div>
                     </div>
                   </div>
-                </div>
-              </div>
-
-              {/* Subtle right-edge fade so peeking card never looks abruptly cut */}
-              <div className="pointer-events-none absolute top-0 right-0 bottom-1 w-6 bg-gradient-to-l from-white to-transparent" />
+                );
+              })}
             </div>
           </div>
 
           {/* Hairline Divider */}
           <div className="my-6 border-b border-gray-100" />
 
-          {/* Location Details */}
+          {/* O que esse lugar oferece (Image 3 & 4 Style) */}
           <div>
-            <h3 className="text-[18px] font-bold text-gray-900 mb-2">Onde você estará</h3>
-            <p className="text-[13px] text-gray-600 mb-3 flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-gray-500 shrink-0" />
-              <span>{house.location.city}, {house.location.state}, {house.location.country}</span>
-            </p>
-            <div className="bg-slate-50 rounded-xl p-3.5 text-[13px] text-slate-700 flex items-start gap-2.5 border border-slate-100">
-              <Info className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
-              <span>{house.location.neighborhoodDescription || 'Localização privativa e exclusiva. O endereço exato e mapa completo serão disponibilizados após a confirmação da reserva.'}</span>
+            <h3 className="text-[19px] font-bold text-gray-900 mb-4">O que esse lugar oferece</h3>
+            <div className="grid grid-cols-1 gap-3.5">
+              {(showAllAmenities ? house.amenities : house.amenities.slice(0, 7)).map((item, idx) => (
+                <div key={idx} className="flex items-center gap-3.5 text-[14px] text-gray-800">
+                  {getAmenityIcon(item)}
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+            {house.amenities.length > 7 && (
+              <button
+                type="button"
+                onClick={() => setShowAllAmenities((v) => !v)}
+                className="mt-5 w-full py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-[14px] font-semibold text-gray-900 transition-colors cursor-pointer"
+              >
+                {showAllAmenities
+                  ? 'Mostrar menos comodidades'
+                  : `Mostrar todas as ${house.amenities.length} comodidades`}
+              </button>
+            )}
+          </div>
+
+          {/* Hairline Divider */}
+          <div className="my-6 border-b border-gray-100" />
+
+          {/* Onde você estará — Real Synchronized Map (Image 4 & 5 Style) */}
+          {(() => {
+            const mapQuery = [
+              house.location.address,
+              house.location.city,
+              house.location.state,
+              house.location.country,
+            ]
+              .filter(Boolean)
+              .join(', ');
+            const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
+              mapQuery || 'Brasil'
+            )}&t=&z=13&ie=UTF8&iwloc=&output=embed`;
+            const externalMapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+              mapQuery || 'Brasil'
+            )}`;
+
+            return (
+              <div className="space-y-3">
+                <h3 className="text-[19px] font-bold text-gray-900">Onde você estará</h3>
+                <p className="text-[14px] text-gray-700">
+                  {house.location.city}, {house.location.state}, {house.location.country}
+                </p>
+
+                <div className="relative w-full h-[230px] rounded-2xl overflow-hidden border border-gray-200 bg-slate-100">
+                  <iframe
+                    title={`Mapa de ${house.location.city}`}
+                    src={embedUrl}
+                    className="w-full h-full border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                  {/* Overlaid Search Pill & Expand Button matching Image 4 */}
+                  <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+                    <a
+                      href={externalMapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="pointer-events-auto flex-1 max-w-[230px] bg-white/95 backdrop-blur-xs shadow-md rounded-full px-3.5 py-2 flex items-center gap-2 text-[12px] font-medium text-gray-600 hover:text-gray-900"
+                    >
+                      <Search className="w-3.5 h-3.5 text-gray-700 shrink-0" />
+                      <span className="truncate">Encontre coisas para fazer</span>
+                    </a>
+                    <a
+                      href={externalMapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="pointer-events-auto w-9 h-9 rounded-full bg-white/95 shadow-md flex items-center justify-center text-gray-800 hover:bg-white"
+                      title="Abrir mapa completo"
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                    </a>
+                  </div>
+                  {/* Central House Pin Indicator */}
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div className="w-11 h-11 rounded-full bg-gray-900/95 text-white flex items-center justify-center shadow-xl ring-4 ring-white/80">
+                      <Home className="w-5 h-5" />
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-[13px] text-gray-600 pt-1">
+                  A localização exata será fornecida após a confirmação da reserva.
+                </p>
+
+                <div className="pt-2 space-y-1">
+                  <h4 className="text-[15px] font-bold text-gray-900">Destaques do bairro</h4>
+                  <p className="text-[13px] text-gray-600 leading-relaxed">
+                    {house.location.neighborhoodDescription ||
+                      `A localização em ${house.location.city} permite explorar os principais atrativos da região com privacidade e praticidade.`}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Hairline Divider */}
+          <div className="my-6 border-b border-gray-100" />
+
+          {/* Inline Interactive Calendar (Image 5 Style) */}
+          {(() => {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = now.getMonth();
+            const monthName = now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+            const firstWeekday = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const todayNum = now.getDate();
+            const inDay = Number(nextAvailable.checkIn.split('-')[2]);
+            const outDay = Number(nextAvailable.checkOut.split('-')[2]);
+            const inMonth = Number(nextAvailable.checkIn.split('-')[1]) - 1;
+
+            return (
+              <div className="space-y-3">
+                <div>
+                  <h3 className="text-[19px] font-bold text-gray-900">
+                    {sampleNights} {sampleNights === 1 ? 'noite' : 'noites'} em {house.location.city}
+                  </h3>
+                  <p className="text-[13px] text-gray-500 mt-0.5">{sampleDateLabel}</p>
+                </div>
+
+                <div className="p-4 rounded-2xl border border-gray-200/80 bg-white">
+                  <div className="text-center text-[14px] font-bold text-gray-900 capitalize mb-3">
+                    {monthName}
+                  </div>
+                  <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-gray-400 mb-2">
+                    {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => (
+                      <span key={i}>{d}</span>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-y-1 text-center text-[12px] font-semibold">
+                    {Array.from({ length: firstWeekday }).map((_, i) => (
+                      <span key={`empty-${i}`} />
+                    ))}
+                    {Array.from({ length: daysInMonth }).map((_, idx) => {
+                      const day = idx + 1;
+                      const isPast = day < todayNum;
+                      const isSelectedEdge = inMonth === month && (day === inDay || day === outDay);
+                      const isInRange = inMonth === month && day > inDay && day < outDay;
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          disabled={isPast}
+                          onClick={handleBookingClick}
+                          className={`h-9 w-9 mx-auto flex items-center justify-center rounded-full transition-colors ${
+                            isPast
+                              ? 'text-gray-300 line-through cursor-default'
+                              : isSelectedEdge
+                              ? 'bg-gray-900 text-white font-bold cursor-pointer'
+                              : isInRange
+                              ? 'bg-gray-100 text-gray-900 cursor-pointer'
+                              : 'text-gray-800 hover:bg-gray-100 cursor-pointer'
+                          }`}
+                        >
+                          {day}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Hairline Divider */}
+          <div className="my-6 border-b border-gray-100" />
+
+          {/* Reviews Summary Strip (Image 6 Style) */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-1.5 text-[19px] font-bold text-gray-900">
+              <Star className="w-5 h-5 fill-gray-900 text-gray-900" />
+              <span>
+                {house.rating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} · {totalReviews} avaliações
+              </span>
+            </div>
+
+            {(house.reviews || []).length > 0 && (
+              <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 scrollbar-none">
+                {(house.reviews || []).slice(0, 4).map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="snap-start shrink-0 w-[260px] pr-4 border-r border-gray-200/80 last:border-r-0 space-y-2"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={rev.authorAvatarUrl || ASSETS.DEFAULT_HOUSE_COVER}
+                        alt={rev.authorName}
+                        className="w-10 h-10 rounded-full object-cover bg-gray-100"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-bold text-gray-900 truncate">{rev.authorName}</div>
+                        <div className="text-[11px] text-gray-500 truncate">{rev.authorLocation}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 text-[11px] text-gray-600">
+                      <div className="flex items-center gap-0.5 text-gray-900">
+                        {Array.from({ length: rev.rating }).map((_, i) => (
+                          <Star key={i} className="w-2.5 h-2.5 fill-gray-900 text-gray-900" />
+                        ))}
+                      </div>
+                      <span>·</span>
+                      <span>{rev.dateText}</span>
+                    </div>
+                    <p className="text-[13px] text-gray-700 leading-relaxed line-clamp-4">{rev.comment}</p>
+                    <button
+                      type="button"
+                      onClick={onOpenReviews}
+                      className="text-[13px] font-semibold text-gray-900 underline cursor-pointer"
+                    >
+                      Mostrar mais
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenReviews}
+              className="w-full py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-[14px] font-semibold text-gray-900 transition-colors cursor-pointer"
+            >
+              Mostrar todas as {totalReviews} avaliações
+            </button>
+          </div>
+
+          {/* Hairline Divider */}
+          <div className="my-6 border-b border-gray-100" />
+
+          {/* Conheça seu anfitrião Card (Image 6 & 7 Style) */}
+          <div className="space-y-4">
+            <h3 className="text-[19px] font-bold text-gray-900">Conheça seu anfitrião</h3>
+
+            <div className="p-6 rounded-3xl bg-white border border-gray-100 shadow-[0_6px_24px_rgba(0,0,0,0.08)] flex items-center justify-between gap-4">
+              <div className="flex flex-col items-center text-center flex-1">
+                <div className="relative">
+                  <img
+                    src={house.host.photoUrl || ASSETS.HOST_JESSICA}
+                    alt={house.host.name}
+                    className="w-24 h-24 rounded-full object-cover ring-1 ring-gray-200"
+                    referrerPolicy="no-referrer"
+                  />
+                  <div className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[#E61E4D] text-white flex items-center justify-center ring-2 ring-white shadow-sm">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                </div>
+                <div className="text-[20px] font-extrabold text-gray-900 mt-3 leading-tight">
+                  {house.host.name}
+                </div>
+                <div className="text-[12px] font-semibold text-gray-500 mt-0.5">
+                  {house.host.isSuperhost ? 'Superhost' : 'Anfitrião'}
+                </div>
+              </div>
+
+              <div className="w-[115px] shrink-0 divide-y divide-gray-200/80 text-left">
+                <div className="pb-2.5">
+                  <div className="text-[18px] font-extrabold text-gray-900 leading-none">{totalReviews}</div>
+                  <div className="text-[10px] font-semibold text-gray-500 mt-1">avaliações</div>
+                </div>
+                <div className="py-2.5">
+                  <div className="text-[18px] font-extrabold text-gray-900 leading-none flex items-center gap-1">
+                    <span>{house.rating.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <Star className="w-3.5 h-3.5 fill-gray-900 text-gray-900" />
+                  </div>
+                  <div className="text-[10px] font-semibold text-gray-500 mt-1">estrelas</div>
+                </div>
+                <div className="pt-2.5">
+                  <div className="text-[13px] font-bold text-gray-900 leading-tight">{house.host.experience}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 text-[14px] text-gray-700">
+              <div className="flex items-center gap-3">
+                <Briefcase className="w-5 h-5 text-gray-700 shrink-0" />
+                <span>Anfitrião profissional · Gestão de estadias exclusivas</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <Lightbulb className="w-5 h-5 text-gray-700 shrink-0" />
+                <span>Self check-in automatizado & suporte dedicado</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <h4 className="text-[15px] font-bold text-gray-900">Informações do anfitrião</h4>
+              <p className="text-[13px] text-gray-600">Taxa de resposta: 100% · Responde em até 1 hora</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleBookingClick}
+              className="w-full py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-[14px] font-semibold text-gray-900 transition-colors cursor-pointer"
+            >
+              Enviar mensagem ao anfitrião
+            </button>
+
+            <div className="flex items-start gap-2.5 text-[11px] text-gray-500 pt-1">
+              <ShieldCheck className="w-4 h-4 text-[#E61E4D] shrink-0 mt-0.5" />
+              <span>Para ajudar a se proteger, realize sua reserva e pagamento diretamente pela página oficial verificada.</span>
             </div>
           </div>
 
-          {/* House Rules */}
-          <div className="mt-5">
-            <h4 className="text-[14px] font-bold text-gray-900 mb-2">Regras da casa</h4>
-            <div className="text-[13px] text-gray-600 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-gray-400" />
-                <span>Check-in: após às {house.houseRules.checkInTime} · Check-out: até às {house.houseRules.checkOutTime}</span>
+          {/* Hairline Divider */}
+          <div className="my-6 border-b border-gray-100" />
+
+          {/* O que você deve saber (Image 8 Style) */}
+          <div className="space-y-4">
+            <h3 className="text-[19px] font-bold text-gray-900">O que você deve saber</h3>
+            <div className="space-y-4">
+              <div className="flex items-start gap-3.5">
+                <DoorOpen className="w-5 h-5 text-gray-800 mt-0.5 shrink-0" />
+                <div className="text-[13px]">
+                  <div className="font-bold text-gray-900">Check-in depois das {house.houseRules.checkInTime}</div>
+                  <div className="text-gray-500">Checkout antes das {house.houseRules.checkOutTime}</div>
+                </div>
               </div>
-              <div>• Máximo de {house.houseRules.maxGuests} hóspedes permitidos</div>
-              <div>• {house.houseRules.petsAllowed ? 'Animais de estimação são bem-vindos' : 'Não são permitidos animais de estimação'}</div>
-              <div>• {house.houseRules.partiesAllowed ? 'Festas permitidas' : 'Não são permitidas festas ou eventos'}</div>
+
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3.5">
+                  <ClipboardList className="w-5 h-5 text-gray-800 mt-0.5 shrink-0" />
+                  <div className="text-[13px]">
+                    <div className="font-bold text-gray-900">Regras da Casa</div>
+                    <div className="text-gray-500">
+                      Máximo de {house.houseRules.maxGuests} hóspedes · {house.houseRules.petsAllowed ? 'Aceita pets' : 'Sem pets'} · {house.houseRules.partiesAllowed ? 'Eventos permitidos' : 'Sem festas'}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-1" />
+              </div>
+
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3.5">
+                  <ShieldCheck className="w-5 h-5 text-[#E61E4D] mt-0.5 shrink-0" />
+                  <div className="text-[13px]">
+                    <div className="font-bold text-gray-900">Segurança e propriedade</div>
+                    <div className="text-gray-500">Fechadura eletrônica verificada e instruções exclusivas pós-reserva.</div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-1" />
+              </div>
+
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3.5">
+                  <Calendar className="w-5 h-5 text-gray-800 mt-0.5 shrink-0" />
+                  <div className="text-[13px]">
+                    <div className="font-bold text-gray-900">Política de reserva</div>
+                    <div className="text-gray-500">Estadia mínima de {house.pricing.minNights} {house.pricing.minNights === 1 ? 'noite' : 'noites'}.</div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 mt-1" />
+              </div>
+            </div>
+
+            {/* Location Breadcrumb Footer */}
+            <div className="pt-4 border-t border-gray-100 flex flex-wrap items-center gap-1.5 text-[12px] text-gray-500">
+              <span>{house.location.country}</span>
+              <ChevronRight className="w-3 h-3" />
+              <span>{house.location.state}</span>
+              <ChevronRight className="w-3 h-3" />
+              <span className="font-semibold text-gray-800">{house.location.city}</span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Subtle Urgency Pill above Bottom Bar */}
+      {!isInsideFrame && (
+        <div className="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+          <div className="bg-gray-100/95 backdrop-blur-xs border border-gray-200/80 shadow-sm rounded-full px-3.5 py-1 flex items-center gap-1.5 text-[11px] font-semibold text-gray-800 whitespace-nowrap">
+            <AlarmClock className="w-3.5 h-3.5 text-gray-700" />
+            <span>Reserva direta garantida · {sampleDateLabel}</span>
+          </div>
+        </div>
+      )}
 
       {/* 2. PINNED BOTTOM RESERVATION BAR (NEVER JUMPS OR FLOATS INTO CONTENT) */}
       <div
