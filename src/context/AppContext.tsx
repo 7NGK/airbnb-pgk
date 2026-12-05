@@ -1114,7 +1114,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateSiteSettings = (settings: SiteSettings) => {
-    setSiteSettings({ ...settings, updatedAt: new Date().toISOString() });
+    const next: SiteSettings = { ...settings, updatedAt: new Date().toISOString() };
+    setSiteSettings(next);
+    broadcastChange(STORAGE_KEYS.SITE, next);
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ siteSettings: next }),
+    }).catch(() => {});
   };
 
   const testTelegramConnection = async () => {

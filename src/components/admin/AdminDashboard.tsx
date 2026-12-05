@@ -145,6 +145,18 @@ export const AdminDashboard: React.FC = () => {
   const [brandDraftName, setBrandDraftName] = useState(siteSettings.brandName || 'HostSmart');
   const [faviconPreviewError, setFaviconPreviewError] = useState(false);
 
+  React.useEffect(() => {
+    setFaviconDraftUrl(siteSettings.faviconUrl || '');
+    setFaviconShapeDraft(siteSettings.faviconShape || 'rounded');
+    setBrandDraftName(siteSettings.brandName || 'HostSmart');
+    setFaviconPreviewError(false);
+  }, [siteSettings.updatedAt, siteSettings.faviconUrl, siteSettings.faviconShape, siteSettings.brandName]);
+
+  const hasIdentityChanges =
+    faviconDraftUrl.trim() !== (siteSettings.faviconUrl || '') ||
+    faviconShapeDraft !== (siteSettings.faviconShape || 'rounded') ||
+    (brandDraftName.trim() || 'HostSmart') !== (siteSettings.brandName || 'HostSmart');
+
   const handleFaviconFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2782,15 +2794,17 @@ export const AdminDashboard: React.FC = () => {
                             description: 'O ícone personalizado será removido e voltará ao padrão do sistema.',
                             confirmLabel: 'Confirmar',
                             variant: 'warning',
-                            onConfirm: () => {
+                            onConfirm: async () => {
                               setFaviconDraftUrl('');
                               setFaviconPreviewError(false);
                               updateSiteSettings({
+                                ...siteSettings,
                                 faviconUrl: '',
                                 faviconShape: faviconShapeDraft,
                                 brandName: brandDraftName.trim() || 'HostSmart',
                               });
-                              showToast('Favicon padrão restaurado!');
+                              await syncNow();
+                              showToast('Favicon padrão restaurado e sincronizado!');
                             },
                           })
                         }
@@ -2801,26 +2815,32 @@ export const AdminDashboard: React.FC = () => {
                     )}
                     <button
                       type="button"
-                      disabled={faviconPreviewError}
+                      disabled={faviconPreviewError || !hasIdentityChanges}
                       onClick={() =>
                         setConfirmState({
                           title: 'Confirmar Alterações de Identidade?',
-                          description: 'O favicon, formato e nome da marca serão aplicados e sincronizados em todo o sistema.',
-                          confirmLabel: 'Confirmar',
+                          description: `Aplicar "${brandDraftName.trim() || 'HostSmart'}" com formato ${faviconShapeDraft === 'square' ? 'Quadrado' : 'Redondo'} e sincronizar em todo o sistema.`,
+                          confirmLabel: 'Confirmar Alterações',
                           variant: 'brand',
-                          onConfirm: () => {
+                          onConfirm: async () => {
                             updateSiteSettings({
+                              ...siteSettings,
                               faviconUrl: faviconDraftUrl.trim(),
                               faviconShape: faviconShapeDraft,
                               brandName: brandDraftName.trim() || 'HostSmart',
                             });
-                            showToast('Favicon universal e identidade aplicados em todo o site!');
+                            await syncNow();
+                            showToast('Alterações confirmadas e sincronizadas em todo o site!');
                           },
                         })
                       }
-                      className="px-4 py-2 bg-[#E61E4D] hover:bg-[#D70466] text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                      className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all disabled:opacity-50 ${
+                        hasIdentityChanges
+                          ? 'bg-[#E61E4D] hover:bg-[#D70466] text-white shadow-sm'
+                          : 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/30'
+                      }`}
                     >
-                      Salvar Favicon Universal
+                      {hasIdentityChanges ? 'Confirmar Alterações' : 'Identidade Sincronizada'}
                     </button>
                   </div>
                 </div>
@@ -3055,7 +3075,11 @@ export const AdminDashboard: React.FC = () => {
         description={confirmState?.description || ''}
         confirmLabel={confirmState?.confirmLabel}
         variant={confirmState?.variant}
-        onConfirm={() => confirmState?.onConfirm()}
+        onConfirm={() => {
+          const action = confirmState?.onConfirm;
+          setConfirmState(null);
+          action?.();
+        }}
         onCancel={() => setConfirmState(null)}
       />
 
