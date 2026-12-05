@@ -199,16 +199,17 @@ export async function createSyncPayPix(
 
 export async function checkSyncPayHealth(
   clientId: string,
-  clientSecret: string
+  clientSecret: string,
+  hasServerCreds = false
 ): Promise<{ online: boolean; error?: string }> {
-  if (!clientId?.trim() || !clientSecret?.trim()) {
+  if (!hasServerCreds && (!clientId?.trim() || !clientSecret?.trim())) {
     return { online: false, error: 'client_id e client_secret não configurados.' };
   }
   try {
     const res = await fetch('/api/payments/syncpay/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'health', clientId, clientSecret }),
+      body: JSON.stringify({ action: 'health', clientId: (clientId || '').trim(), clientSecret: (clientSecret || '').trim() }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data?.online) {

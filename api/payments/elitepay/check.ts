@@ -1,4 +1,5 @@
 import { applySecurityHeaders, enforceRateLimit, parseSafeBody } from '../../_security.js';
+import { readStore } from '../../_store.js';
 
 // Vercel Serverless Proxy for Elite PAYbr Status Check (/api/v1/check) & Balance (/api/v1/balance)
 export default async function handler(req: any, res: any) {
@@ -15,8 +16,14 @@ export default async function handler(req: any, res: any) {
     if (!body) return;
     const { action, apiKey, apiSecret, transactionId } = body;
 
-    const clientId = String(apiKey || process.env.ELITEPAY_CLIENT_ID || '').trim();
-    const clientSecret = String(apiSecret || process.env.ELITEPAY_CLIENT_SECRET || '').trim();
+    let clientId = String(apiKey || process.env.ELITEPAY_CLIENT_ID || '').trim();
+    let clientSecret = String(apiSecret || process.env.ELITEPAY_CLIENT_SECRET || '').trim();
+
+    if (!clientId || !clientSecret) {
+      const { store } = await readStore();
+      clientId = clientId || String(store.paymentSettings?.elitePay?.apiKey || '').trim();
+      clientSecret = clientSecret || String(store.paymentSettings?.elitePay?.apiSecret || '').trim();
+    }
 
     if (!clientId || !clientSecret) {
       return res.status(400).json({

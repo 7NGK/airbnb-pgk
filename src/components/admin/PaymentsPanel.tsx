@@ -53,6 +53,10 @@ export const PaymentsPanel: React.FC = () => {
   const [syncTestResult, setSyncTestResult] = useState<{ success: boolean; message: string; data?: any } | null>(null);
   const [copiedSyncWebhook, setCopiedSyncWebhook] = useState(false);
   const [detectingGateways, setDetectingGateways] = useState(false);
+  const [gatewayDiagnostics, setGatewayDiagnostics] = useState<Record<
+    PixGatewayId,
+    { status: 'connected' | 'error' | 'pending'; detail: string; latencyMs?: number }
+  > | null>(null);
   const [eliteLiveFees, setEliteLiveFees] = useState<{
     percentual: number;
     fixo: number;
@@ -92,52 +96,121 @@ export const PaymentsPanel: React.FC = () => {
   const handleAutoDetectOnlineGateways = async () => {
     setDetectingGateways(true);
     const nowIso = new Date().toISOString();
-    let nextUniaoStatus = settings.uniaoPay?.lastStatus || 'pending';
-    let nextEliteStatus = settings.elitePay?.lastStatus || 'pending';
-    let nextSyncStatus = settings.syncPay?.lastStatus || 'pending';
 
-    // 1. Check União 7 Pay
-    if (settings.uniaoPay?.enabled && settings.uniaoPay?.apiKey?.trim()) {
+    const hasUniaoCreds = Boolean(settings.uniaoPay?.hasCredentials || settings.uniaoPay?.apiKey?.trim());
+    const hasEliteCreds = Boolean(
+      settings.elitePay?.hasCredentials ||
+        (settings.elitePay?.apiKey?.trim() && settings.elitePay?.apiSecret?.trim())
+    );
+    const hasSyncCreds = Boolean(
+      settings.syncPay?.hasCredentials ||
+        (settings.syncPay?.clientId?.trim() && settings.syncPay?.clientSecret?.trim())
+    );
+
+    const checkUniao = async () => {
+      if (!hasUniaoCreds) {
+        return {
+          status: 'pending' as const,
+          detail: 'Chave API não configurada',
+          latencyMs: undefined,
+        };
+      }
+      const t0 = performance.now();
       const up = await createUniaoPayPix({
-        apiKey: settings.uniaoPay.apiKey,
-        amount: 1.0,
+        apiKey: settings.uniaoPay?.apiKey || '',
+        amount: 5.0,
         description: 'Health Check União 7 Pay',
         external_id: `hc_up_${Date.now()}`,
       });
-      nextUniaoStatus = up.success && !up.isSimulated ? 'connected' : 'error';
-      if (up.fee !== undefined || up.net !== undefined) {
-        setUniaoLiveFeeInfo({ fee: up.fee, net: up.net });
+      const latencyMs = Math.round(performance.now() - t0);
+      if (up.success && !up.isSimulated && up.pix_code) {
+        if (up.fee !== undefined || up.net !== undefined) {
+          setUniaoLiveFeeInfo({ fee: up.fee, net: up.net });
+        }
+        return {
+          status: 'connected' as const,
+          detail: 'API Online · PIX gerado e validado',
+          latencyMs,
+        };
       }
-    } else if (!settings.uniaoPay?.apiKey?.trim()) {
-      nextUniaoStatus = 'pending';
-    }
+      return {
+        status: 'error' as const,
+        detail: up.error || 'Falha ou resposta simulada da União 7 Pay',
+        latencyMs,
+      };
+    };
 
-    // 2. Check Elite PAYbr (real /api/v1/taxas)
-    if (settings.elitePay?.enabled && settings.elitePay?.apiKey?.trim() && settings.elitePay?.apiSecret?.trim()) {
-      const feesRes = await getElitePayFees(settings.elitePay.apiKey, settings.elitePay.apiSecret);
+    const checkElite = async () => {
+      if (!hasEliteCreds) {
+        return {
+          status: 'pending' as const,
+          detail: 'Client ID / Secret não configurados',
+          latencyMs: undefined,
+        };
+      }
+      const t0 = performance.now();
+      const feesRes = await getElitePayFees(
+        settings.elitePay?.apiKey || '',
+        settings.elitePay?.apiSecret || ''
+      );
+      const latencyMs = Math.round(performance.now() - t0);
       if (feesRes.success && feesRes.deposito) {
-        nextEliteStatus = 'connected';
         setEliteLiveFees(feesRes.deposito);
-      } else {
-        nextEliteStatus = 'error';
+        return {
+          status: 'connected' as const,
+          detail: 'API Online · Credenciais e taxas validadas',
+          latencyMs,
+        };
       }
-    } else if (!settings.elitePay?.apiKey?.trim()) {
-      nextEliteStatus = 'pending';
-    }
+      return {
+        status: 'error' as const,
+        detail: feesRes.error || 'Credenciais Elite PAYbr recusadas',
+        latencyMs,
+      };
+    };
 
-    // 3. Check SyncPay (real OAuth2 /auth-token)
-    if (settings.syncPay?.enabled && settings.syncPay?.clientId?.trim() && settings.syncPay?.clientSecret?.trim()) {
-      const sp = await checkSyncPayHealth(settings.syncPay.clientId, settings.syncPay.clientSecret);
-      nextSyncStatus = sp.online ? 'connected' : 'error';
-    } else if (!settings.syncPay?.clientId?.trim()) {
-      nextSyncStatus = 'pending';
-    }
+    const checkSync = async () => {
+      if (!hasSyncCreds) {
+        return {
+          status: 'pending' as const,
+          detail: 'Client ID / Secret não configurados',
+          latencyMs: undefined,
+        };
+      }
+      const t0 = performance.now();
+      const sp = await checkSyncPayHealth(
+        settings.syncPay?.clientId || '',
+        settings.syncPay?.clientSecret || '',
+        Boolean(settings.syncPay?.hasCredentials)
+      );
+      const latencyMs = Math.round(performance.now() - t0);
+      if (sp.online) {
+        return {
+          status: 'connected' as const,
+          detail: 'API Online · Token OAuth2 autenticado',
+          latencyMs,
+        };
+      }
+      return {
+        status: 'error' as const,
+        detail: sp.error || 'Credenciais SyncPay recusadas',
+        latencyMs,
+      };
+    };
+
+    const [uniaoRes, eliteRes, syncRes] = await Promise.all([checkUniao(), checkElite(), checkSync()]);
+
+    setGatewayDiagnostics({
+      uniaopay: uniaoRes,
+      elitepay: eliteRes,
+      syncpay: syncRes,
+    });
 
     const updated: PaymentSettings = {
       ...settings,
-      uniaoPay: { ...settings.uniaoPay, lastStatus: nextUniaoStatus as any, lastTestedAt: nowIso },
-      elitePay: { ...settings.elitePay, lastStatus: nextEliteStatus as any, lastTestedAt: nowIso },
-      syncPay: { ...(settings.syncPay || {}), lastStatus: nextSyncStatus as any, lastTestedAt: nowIso } as any,
+      uniaoPay: { ...settings.uniaoPay, lastStatus: uniaoRes.status, lastTestedAt: nowIso },
+      elitePay: { ...settings.elitePay, lastStatus: eliteRes.status, lastTestedAt: nowIso },
+      syncPay: { ...(settings.syncPay || {}), lastStatus: syncRes.status, lastTestedAt: nowIso } as any,
     };
     setSettings(updated);
     updatePaymentSettings(updated);
@@ -232,6 +305,35 @@ export const PaymentsPanel: React.FC = () => {
                 <span>{detectingGateways ? 'Detectando...' : 'Detectar Gateways Online'}</span>
               </button>
             </div>
+
+            {gatewayDiagnostics && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {(['uniaopay', 'elitepay', 'syncpay'] as PixGatewayId[]).map((id) => {
+                  const diag = gatewayDiagnostics[id];
+                  const label = id === 'uniaopay' ? 'União 7 Pay' : id === 'elitepay' ? 'Elite PAYbr' : 'SyncPay';
+                  return (
+                    <div
+                      key={id}
+                      className={`px-3 py-2.5 rounded-xl border text-[11px] space-y-0.5 ${
+                        diag.status === 'connected'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                          : diag.status === 'error'
+                          ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                          : 'bg-slate-500/10 border-slate-500/20 text-slate-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-bold">
+                        <span>{label}</span>
+                        {diag.latencyMs !== undefined && <span className="font-mono text-[10px]">{diag.latencyMs}ms</span>}
+                      </div>
+                      <div className="text-[10px] opacity-90 truncate" title={diag.detail}>
+                        {diag.detail}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="space-y-2">
               {priorityList.map((gwId, idx) => {
